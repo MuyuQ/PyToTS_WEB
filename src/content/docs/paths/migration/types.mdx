@@ -3,327 +3,685 @@ title: 类型系统对比
 kind: lesson
 level: migration
 topic: types
-difficulty: easy
-prerequisites: []
-python_tags: ["type hints", "typing"]
-ts_tags: ["type annotations", "interfaces"]
-description: 理解 Python 和 TypeScript 类型系统的核心差异
+difficulty: medium
+prerequisites: ["variables", "classes-objects"]
+python_tags: ["type hints", "mypy", "Literal", "TypedDict", "Protocol", "cast"]
+ts_tags: ["type annotations", "interfaces", "type alias", "as const", "satisfies", "unknown"]
+description: 结构化类型、interface 与 type、字面量类型、satisfies 与 unknown——Python 开发者迁移 TypeScript 时最需要重建的类型心智模型
 sidebar:
   order: 1
 ---
 
-## 为什么这个很重要
+import CodeCompare from "../../../../components/CodeCompare.astro";
 
-你在 Python 代码里写了漂亮的类型注解：
+## 场景与问题
 
-```python
-def process_user(user: dict) -> str:
-    return user["name"]  # 类型检查器不会报错
-
-# 但运行时...
-process_user({"age": 25})  # KeyError: 'name'
-```
-
-类型注解写了，运行时却报错。Python 的类型注解像"建议"而非"规则"。
-
-TypeScript 不一样：
+把 Python 的习惯原样搬进 TypeScript，最先撞上的是下面这段代码：
 
 ```typescript
+interface User {
+  id: number;
+  name: string;
+}
+
+function displayName(user: User): string {
+  return user.name;
+}
+
+// @ts-expect-error 对象字面量多写了一个 admin 字段
+displayName({ id: 1, name: "Ada", admin: true });
+
+// 同样的内容先存进变量，再传参
+const row = { id: 1, name: "Ada", admin: true };
+console.log(displayName(row)); // Ada
+```
+
+同一个对象，直接写在调用里报错，先存进变量就不报错。再看另外两段：
+
+```typescript
+class Pixel {
+  constructor(
+    public x: number,
+    public y: number
+  ) {}
+}
+
+class Point {
+  constructor(
+    public x: number,
+    public y: number
+  ) {}
+}
+
+// 两个类没有继承关系，照样可以互换
+const p: Point = new Pixel(1, 2);
+console.log(p instanceof Point, p.x); // false 2
+```
+
+```typescript
+function setMode(mode: "draft" | "published"): void {
+  console.log(mode);
+}
+
+let current = "draft";
+// @ts-expect-error current 的类型是 string，不是 "draft"
+setMode(current);
+```
+
+这三段代码背后是同一条规则：**TypeScript 只看值的形状**——不看它来自哪个类、叫什么名字、是怎么写出来的。Python 的类型系统按类与继承关系判断，TypeScript 按结构判断。这一课从这条规则出发，把它的连带后果一条条讲清楚：对象形状怎么描述、`interface` 与 `type` 怎么选、字面量类型什么时候会被放宽、`satisfies` 解决了什么问题、`unknown` 该怎么用。
+
+:::note[示例里的 `@ts-expect-error`]
+故意写错的行上方会有 `// @ts-expect-error`。它告诉编译器「下一行是有意写错的」，示例因此可以原样粘贴；而一旦那一行不再报错，这条注释自己反而会报错——示例不会悄悄过期。Python 示例里对应的写法是行尾注释 `# mypy 报错`。
+:::
+
+## 核心概念：两套类型系统各自如何工作
+
+| 关注点         | Python（mypy / pyright）                  | TypeScript（tsc）                      |
+| -------------- | ----------------------------------------- | -------------------------------------- |
+| 类型写在哪     | 注解可选，没写的地方靠推断或按 `Any` 处理 | 每个值都有类型，没写注解就推断         |
+| 谁来检查       | 独立工具，需要单独安装与运行              | 编译器自带，`tsc` 与编辑器用同一套规则 |
+| 匹配规则       | 名义类型，按类与继承关系；`Protocol` 例外 | 结构化类型，只看形状                   |
+| 运行时         | 注解可以读取（`__annotations__`），不强制 | 类型完全擦除                           |
+| 任意类型       | `object`，关闭检查用 `Any`                | `unknown`，关闭检查用 `any`            |
+| 空值           | `None`                                    | `null` 与 `undefined`                  |
+| 固定形状的数据 | `dataclass`、`TypedDict`、`Pydantic` 模型 | `interface`、`type`                    |
+
+### 1. 检查是流程的一部分，还是可有可无的一步
+
+Python 的类型注解写了，运行时也不会强制：
+
+```python expect-throw
+def process_user(user: dict[str, str]) -> str:
+    return user["name"]
+
+
+data = {"age": 25}
+
+# 注解说 user 的值都是字符串，而 data 的值是整数。
+# mypy 在这一行报错；不跑 mypy 直接执行，要等到取 user["name"] 才抛 KeyError
+print(process_user(data))
+```
+
+mypy 的报错：
+
+```text
+error: Argument 1 to "process_user" has incompatible type "dict[str, int]"; expected "dict[str, str]"  [arg-type]
+```
+
+TypeScript 的对应代码在编译这一步就被拦下：
+
+```typescript expect-error
 function processUser(user: { name: string }): string {
   return user.name;
 }
 
-// 编译时就报错，根本跑不起来
-processUser({ age: 25 }); // Error: Property 'name' is missing
+processUser({ age: 25 });
 ```
 
-这就是"运行时类型"和"编译时类型"的区别，也是 Python 开发者转向 TypeScript 最大的思维转变。
+```text
+error TS2353: Object literal may only specify known properties, and 'age' does not exist in type '{ name: string; }'.
+```
 
----
+区别不在「谁能发现错误」——两边都能发现。区别在于检查是不是流程的一部分：Python 的检查器要另外安装、另外运行，CI 里忘了配置就形同虚设；TypeScript 的类型检查发生在编译这一步，`tsc --noEmit` 会因为类型错误以非零状态退出。
 
-## 核心概念
+:::caution[只擦除类型的工具不做检查]
+`esbuild`、`tsx`、Vite 开发服务器这类工具只负责把类型标记去掉，方便直接运行，**不做类型检查**。代码能跑起来，不代表类型没问题。类型是否正确，以 `tsc --noEmit` 或编辑器里的报错为准。
+:::
 
-### 类型注解 = 盒子上的标签 vs 带锁的盒子
+### 2. 名义类型与结构化类型
 
-| 类型系统        | 类比             | 特点                                     |
-| --------------- | ---------------- | ---------------------------------------- |
-| Python 类型注解 | 贴在盒子上的标签 | 告诉你"应该"放什么，但放错了也不会阻止你 |
-| TypeScript 类型 | 带锁的盒子       | 放错东西直接打不开，编译时就报错         |
-
-### 类型推断 = 智能管家
+Python 按「声明的类」判断类型能不能对上。两个类字段完全相同，也互不相干：
 
 ```python
-# Python: 需要手动标注
-name: str = "Alice"
+class Pixel:
+    def __init__(self, x: int, y: int) -> None:
+        self.x = x
+        self.y = y
+
+
+class Point:
+    def __init__(self, x: int, y: int) -> None:
+        self.x = x
+        self.y = y
+
+
+p: Point = Pixel(1, 2)  # mypy 报错：Pixel 与 Point 没有继承关系
 ```
 
-```typescript
-// TypeScript: 智能管家自动推断
-const name = "Alice"; // TypeScript 知道这是 string 类型
-
-// 不用写类型注解，TypeScript 也能猜出来
-const numbers = [1, 2, 3]; // number[]
-const user = { name: "Bob", age: 25 }; // { name: string; age: number }
+```text
+error: Incompatible types in assignment (expression has type "Pixel", variable has type "Point")  [assignment]
 ```
 
-TypeScript 的类型推断像智能管家，看一眼就知道你要放什么。
+TypeScript 不看类名，只看结构：`Pixel` 具备 `Point` 要求的全部成员，类型就对得上。上面「场景与问题」里的第二个例子正是如此——编译通过，而 `p instanceof Point` 在运行时是 `false`。
 
-### 联合类型 = 多功能插座
+这条规则叫**结构化类型**（structural typing）。JavaScript 程序里大量数据是没有类的普通对象：接口响应、配置文件、`JSON.parse` 的结果。类型系统如果只认类，这些数据就没法描述。结构化类型让「长得一样」的数据天然兼容，不需要先声明继承关系。
+
+Python 想要同样的效果，要显式使用 `Protocol`：
 
 ```python
-# Python: Union 类型
-from typing import Union
+from typing import Protocol
 
-def process(value: Union[int, str]) -> str:
-    return str(value)
+
+class Named(Protocol):
+    name: str
+
+
+class User:
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+
+class Server:
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+
+def label(item: Named) -> str:
+    return item.name
+
+
+# User 与 Server 没有继承 Named，只要有 name 属性就满足协议
+print(label(User("ada")), label(Server("srv1")))  # ada srv1
 ```
 
+两门语言的默认值正好相反：**Python 默认名义、按需结构化；TypeScript 默认结构化、按需名义化**。TypeScript 里让类型回到「认类不认形状」的办法有两个，后面会用到：
+
+- 类里出现 `private` 或 `protected` 成员后，两个类即使结构相同也不兼容；
+- 给类型加一个只在类型层面存在的「品牌」字段（见[类型守卫](../../advanced/type-guards/#1-谓词是一种声明编译器不核对函数体)）。
+
 ```typescript
-// TypeScript: 联合类型（更简洁的语法）
-function process(value: number | string): string {
-  return String(value);
+class Account {
+  constructor(private owner: string) {}
 }
-```
 
-联合类型像多功能插座，可以插两种或多种插头。
-
-### 泛型 = 可调节的架子
-
-```python
-# Python 泛型
-from typing import TypeVar, Generic, List
-
-T = TypeVar('T')
-
-class Box(Generic[T]):
-    def __init__(self, value: T):
-        self.value = value
-
-    def get(self) -> T:
-        return self.value
-```
-
-```typescript
-// TypeScript 泛型（更简洁）
-class Box<T> {
-  constructor(private value: T) {}
-
-  get(): T {
-    return this.value;
-  }
+class Wallet {
+  constructor(private owner: string) {}
 }
 
-// 使用
-const numberBox = new Box(42); // Box<number>
-const stringBox = new Box("hello"); // Box<string>
+// @ts-expect-error 两个类各有一个私有字段，即使同名也不算同一个结构
+const wallet: Wallet = new Account("ada");
 ```
-
-泛型像可调节的架子，可以放不同尺寸的书。
-
----
 
 ## Python 回顾
 
+### 1. 现代注解语法
+
+Python 3.10 之后，联合、可选与容器类型都不再需要从 `typing` 导入：
+
 ```python
-# Python 类型注解
-def greet(name: str) -> str:
-    return f"Hello, {name}"
-
-# 可选类型
-from typing import Optional
-
-def find_user(id: int) -> Optional[str]:
-    if id > 0:
+def find_user(user_id: int) -> str | None:
+    if user_id > 0:
         return "user"
     return None
 
-# 联合类型
-from typing import Union
 
-def process(value: Union[int, str]) -> str:
+def process(value: int | str) -> str:
     return str(value)
 
-# 类型别名
-from typing import List, Dict
 
-UserDict = Dict[str, int]
-UserList = List[UserDict]
+counts: dict[str, int] = {"a": 1}
+point: tuple[int, str] = (1, "a")
+
+name = find_user(1)
+if name is not None:
+    print(name.upper())
+print(process(counts["a"]), point)
 ```
 
----
+```text
+USER
+1 (1, 'a')
+```
+
+| 旧写法（`typing` 模块） | 新写法            | 最低版本 |
+| ----------------------- | ----------------- | -------- |
+| `Optional[str]`         | `str \| None`     | 3.10     |
+| `Union[int, str]`       | `int \| str`      | 3.10     |
+| `List[str]`             | `list[str]`       | 3.9      |
+| `Dict[str, int]`        | `dict[str, int]`  | 3.9      |
+| `Tuple[int, str]`       | `tuple[int, str]` | 3.9      |
+
+老项目里两种写法会混在一起出现，含义完全相同。
+
+### 2. 推断：什么能推断，什么必须写
+
+mypy 会根据初始值推断变量的类型，空容器除外：
+
+```python
+from typing import Literal
+
+items = [1, 2]  # list[int]
+name = "Ada"  # str
+point = (1, "a")  # tuple[int, str]
+config = {"host": "localhost", "port": 3000}  # dict[str, object]
+
+scores: list[int] = []  # 空容器没有可推断的依据，必须写注解
+mode: Literal["draft", "published"] = "draft"  # 不写注解时 mode 只是 str
+
+print(items, name, point, config, scores, mode)
+```
+
+两处值得留意：
+
+- `config` 被推断成 `dict[str, object]`。字面量字典只保留「键是字符串、值是某种对象」，`host`、`port` 这些字段名没有进入类型。
+- `mode` 的初始值是 `"draft"`，推断结果却是 `str`。想要更窄的类型，必须显式写 `Literal`。
+
+这两点正是 Python 代码要用 `TypedDict`、`dataclass` 把形状「固定」下来的原因。
+
+### 3. 固定形状的数据用 TypedDict，不用 dict
+
+```python
+from typing import TypedDict
+
+
+class User(TypedDict):
+    id: int
+    name: str
+
+
+def display(user: User) -> str:
+    return user["name"].upper()
+
+
+print(display({"id": 1, "name": "Ada"}))  # ADA
+```
+
+`TypedDict` 在运行时就是普通的 `dict`，只在检查器眼里有形状。少写字段、访问不存在的键，mypy 都会报错：
+
+```text
+error: Missing key "name" for TypedDict "User"  [typeddict-item]
+error: TypedDict "User" has no key "nickname"  [typeddict-item]
+```
+
+同样的两个错误，换成 `dict[str, object]` 一个都发现不了。
+
+### 4. cast 只是给检查器看
+
+```python
+from typing import cast
+
+value: object = "hello"
+text = cast(str, value)
+
+still_text = cast(int, "hello")
+
+# cast 不做任何转换：运行时拿到的还是原来的对象
+print(repr(text), repr(still_text), type(still_text).__name__)
+```
+
+```text
+'hello' 'hello' str
+```
+
+### 5. 注解在运行时可以读取
+
+```python
+def greet(name: str) -> str:
+    return f"Hello, {name}"
+
+
+print(greet.__annotations__)
+```
+
+```text
+{'name': <class 'str'>, 'return': <class 'str'>}
+```
+
+Python 的注解是对象上的数据，框架会读取它（例如依赖注入、数据校验）。TypeScript 的类型编译后完全消失，运行时没有任何办法读到。
 
 ## TypeScript 等价写法
 
+### 1. 描述对象形状：interface 与 type
+
+Python 里固定形状的数据用 `TypedDict` 或 `dataclass`，TypeScript 里用 `interface` 或 `type`：
+
 ```typescript
-// TypeScript 类型注解
-function greet(name: string): string {
-  return `Hello, ${name}`;
+interface User {
+  readonly id: number;
+  name: string;
+  email?: string;
 }
 
-// 可选类型 (使用 null 或 undefined)
-function findUser(id: number): string | null {
-  if (id > 0) {
-    return "user";
-  }
-  return null;
+type Order = {
+  userId: number;
+  total: number;
+};
+
+const user: User = { id: 1, name: "Ada" };
+
+function describe(target: User | Order): string {
+  return "name" in target ? target.name : `order #${target.userId}`;
 }
 
-// 联合类型（语法更简洁）
-function process(value: number | string): string {
-  return String(value);
-}
-
-// 类型别名
-type UserDict = Record<string, number>;
-type UserList = UserDict[];
+console.log(describe(user), describe({ userId: 1, total: 20 })); // Ada order #1
 ```
 
----
+三个成员修饰符：
+
+- `readonly`：字段不能重新赋值。
+- `?`：字段可以缺省，类型里自动带上 `undefined`。
+- 都不写：字段必须存在。
+
+```typescript
+interface User {
+  readonly id: number;
+  name: string;
+  email?: string;
+}
+
+const user: User = { id: 1, name: "Ada" };
+
+user.name = "Grace"; // 普通字段可以修改
+// @ts-expect-error readonly 字段不能重新赋值
+user.id = 2;
+
+// @ts-expect-error 可选字段的类型是 string | undefined，不能直接当 string 用
+const mailbox: string = user.email;
+
+console.log(user.name, user.email); // Grace undefined
+```
+
+对象字面量会保留每个字段的类型，这一点与 Python 的字典字面量不同：
+
+```typescript
+const config = { host: "localhost", port: 3000 };
+// 类型是 { host: string; port: number }
+
+console.log(config.host.toUpperCase(), config.port + 1); // LOCALHOST 3001
+// @ts-expect-error 拼错字段名会被发现
+config.prot;
+```
+
+所以 TypeScript 里很少需要为了「把形状固定下来」专门写一个类——一个 `interface` 加一个对象字面量就够了。
+
+### 2. interface 与 type 怎么选
+
+两者都能描述对象形状，区别在各自独占的能力：
+
+| 能力                               | `interface` | `type`       |
+| ---------------------------------- | ----------- | ------------ |
+| 描述对象形状                       | 可以        | 可以         |
+| 联合类型、元组、原始类型           | 不可以      | 可以         |
+| 扩展另一个形状                     | `extends`   | 交叉类型 `&` |
+| 同名声明合并                       | 可以        | 重名报错     |
+| 映射类型、条件类型等类型运算的产物 | 不可以      | 可以         |
+| 被 `class` 实现（`implements`）    | 可以        | 对象形状可以 |
+
+```typescript
+// type 能表达的：联合、元组
+type Id = string | number;
+type Pair = [number, string];
+
+// interface 只描述对象形状，同名声明会自动合并
+interface Panel {
+  title: string;
+}
+interface Panel {
+  theme: string;
+}
+
+const panel: Panel = { title: "设置", theme: "dark" };
+
+// 扩展：interface 用 extends，type 用交叉类型
+interface Named {
+  name: string;
+}
+interface NamedWithId extends Named {
+  id: number;
+}
+type NamedWithEmail = Named & { email: string };
+
+const withId: NamedWithId = { name: "Ada", id: 1 };
+const withEmail: NamedWithEmail = { name: "Ada", email: "ada@example.com" };
+console.log(panel.theme, withId.id, withEmail.email); // dark 1 ada@example.com
+```
+
+`type` 重名会直接报错，没有「合并」这回事：
+
+```typescript expect-error
+type Settings = { debug: boolean };
+type Settings = { verbose: boolean }; // 重名：Duplicate identifier 'Settings'
+```
+
+常见的约定是：对象形状优先用 `interface`，需要联合、元组或类型运算时用 `type`。两者描述的对象形状可以互相赋值，混用没有问题；选哪一种主要是团队约定，不是对错问题。
+
+### 3. 字面量类型：const 保留，let 放宽
+
+TypeScript 会把 `const` 声明的字符串、数字保留成只含一个值的**字面量类型**，而 `let` 会被**放宽**成 `string`、`number`：
+
+```typescript
+let mode = "draft";
+const kind = "circle";
+
+type Mode = typeof mode; // string
+type Kind = typeof kind; // "circle"
+
+const next: Mode = "published"; // 可以：mode 的类型是整个 string
+// @ts-expect-error kind 的类型只有 "circle" 一个值
+const other: Kind = "square";
+
+console.log(mode, next); // draft published
+```
+
+放宽的理由很直接：`let` 变量之后可能被赋别的值，类型必须留出余地。Python 的规则更简单——不管怎么声明，`mode = "draft"` 都推断成 `str`。
+
+对象字面量的字段也会被放宽：
+
+```typescript
+const shape = { kind: "circle" };
+// shape 的类型是 { kind: string }，不是 { kind: "circle" }
+
+// @ts-expect-error kind 被放宽成了 string
+const fixed: { kind: "circle" } = shape;
+
+// as const 让整个对象（包括嵌套的层级）变成只读的字面量类型
+const locked = { kind: "circle" } as const;
+const ok: { readonly kind: "circle" } = locked;
+
+console.log(shape.kind, ok.kind); // circle circle
+```
+
+`as const` 用在数组上，得到只读的元组，再配合索引访问取出元素类型：
+
+```typescript
+const roles = ["admin", "editor"] as const;
+// 类型是 readonly ["admin", "editor"]
+
+type Role = (typeof roles)[number]; // "admin" | "editor"
+
+// @ts-expect-error 不在列表里的值会被拦下
+const role: Role = "viewer";
+
+// @ts-expect-error as const 之后是只读数组，不能 push
+roles.push("viewer");
+
+console.log(roles.join(", ")); // admin, editor
+```
+
+这是 Python `Literal` 加 `Final` 的对应写法：一份常量列表，既当数据用，又当类型用。需要可变的变量但只想允许几个值时，直接写注解：
+
+```typescript
+let mode: "draft" | "published" = "draft";
+mode = "published";
+// @ts-expect-error 只能取注解列出的值
+mode = "archived";
+
+console.log(mode); // published
+```
+
+### 4. satisfies：校验形状，保留推断结果
+
+给变量加注解，变量的类型就变成了注解的类型——对象原本的字段信息会丢掉：
+
+```typescript
+type Config = Record<string, number>;
+
+// 注解：变量类型变成 Record<string, number>，port、timeout 这些键名丢失
+const annotated: Config = { port: 3000, timeout: 5000 };
+
+// satisfies：确认对象满足 Config，变量类型仍是 { port: number; timeout: number }
+const checked = { port: 3000, timeout: 5000 } satisfies Config;
+
+console.log(annotated.port, checked.port); // 3000 3000
+
+// @ts-expect-error satisfies 保留了键名，拼错会被发现
+checked.prot;
+
+// annotated 的类型允许任意键，拼错时编译器无话可说
+console.log(annotated.prot); // undefined
+```
+
+`satisfies` 同样会校验形状：缺字段、多出未知字段、类型不符，都会报错。
+
+```typescript expect-error
+type Shape = { kind: "circle"; radius: number };
+
+const missing = { kind: "circle" } satisfies Shape; // 缺少 radius
+const extra = { kind: "circle", radius: 1, color: "red" } satisfies Shape; // 多出 color
+```
+
+三种写法的区别：
+
+| 写法                             | 是否校验   | 变量的最终类型       |
+| -------------------------------- | ---------- | -------------------- |
+| `const c: Config = obj`          | 校验       | 注解的类型           |
+| `const c = obj satisfies Config` | 校验       | 对象推断出的精确类型 |
+| `const c = obj as Config`        | **不校验** | 断言的类型           |
+
+`satisfies` 的位置介于注解与断言之间：有注解的安全性，又有推断的精确性。Python 没有直接对应物，最接近的写法是先赋值、再用一个带注解的变量做一次「赋值检查」。
+
+### 5. 顶类型：unknown 与 object
+
+类型不确定的值，Python 用 `object`，TypeScript 用 `unknown`。两者的共同点是：都不能直接操作，必须先收窄。
+
+```typescript
+// unknown：任何值都可以赋给它
+const anything: unknown = "hello";
+
+// @ts-expect-error 但不能直接当成 string 用
+const text: string = anything;
+
+if (typeof anything === "string") {
+  console.log(anything.toUpperCase()); // HELLO：收窄之后才能用
+}
+```
+
+`object` 在两门语言里含义不同。Python 的 `object` 是所有类型的顶层；TypeScript 的 `object` 只表示「非原始值」：
+
+```typescript
+// object：只接受对象、数组、函数这类非原始值
+const boxed: object = [1, 2];
+
+// @ts-expect-error 原始值不是 object
+const notBoxed: object = 42;
+
+// {} 不表示「空对象」，它接受除 null、undefined 之外的一切值
+const surprising: {} = "text";
+
+console.log(Array.isArray(boxed), surprising); // true text
+```
+
+| 含义                   | Python   | TypeScript |
+| ---------------------- | -------- | ---------- |
+| 任意值，使用前必须收窄 | `object` | `unknown`  |
+| 关闭类型检查           | `Any`    | `any`      |
+| 永远不会出现的值       | `Never`  | `never`    |
+| 任意对象，不含原始值   | —        | `object`   |
+
+外部数据（接口响应、用户输入、`JSON.parse` 的结果）在 TypeScript 里的类型是 `unknown`。处理方式见[类型守卫](../../advanced/type-guards/)。
+
+### 6. 类型断言：as 对应 cast
+
+<CodeCompare
+  py={`from typing import cast
+value: object = "hello"
+text = cast(str, value)`}
+  ts={`const value: unknown = "hello";
+const text = value as string;`}
+  caption="两边都只是告诉检查器「按这个类型看」，运行时不做任何转换"
+/>
+
+断言有一点保护：两个毫无重叠的类型之间不能断言。
+
+```typescript
+const value: unknown = "hello";
+const text = value as string;
+
+console.log(text.length); // 5
+
+// @ts-expect-error string 与 number 没有重叠，这种断言会被拒绝
+const wrong = "hello" as number;
+```
+
+### 7. 键值对集合：Record 与 Map
+
+键在写代码时无法预知的数据，Python 用 `dict`，TypeScript 用 `Record` 或 `Map`。
+
+<CodeCompare
+  py={`counts: dict[str, int] = {"a": 1}
+counts["a"]         # 1
+counts.get("zz")    # None`}
+  ts={`const counts: Record<string, number> = {
+  a: 1,
+};
+counts.a;  // 1
+counts.zz; // undefined`}
+  caption="按键取名：Record 取不到时得到 undefined；Python 的 dict.get 返回 None，方括号写法则抛 KeyError"
+/>
+
+这里有一个容易踩的坑：`Record<string, number>` 的类型上说「任何字符串键取出来都是 `number`」，运行时取不到却是 `undefined`。
+
+```typescript
+const counts: Record<string, number> = { a: 1 };
+
+// 类型上 counts.zz 是 number，运行时却是 undefined
+console.log(counts.a, counts.zz); // 1 undefined
+```
+
+`Map` 的 `get` 则诚实得多，返回类型永远是「值或 `undefined`」，与 Python 的 `dict.get` 对应：
+
+```typescript
+const stats = new Map<string, number>([["a", 1]]);
+
+const found = stats.get("a");
+
+console.log(found?.toFixed(1), stats.get("zz")); // 1.0 undefined
+```
+
+想让 `Record` 的索引访问也带上 `undefined`，可以开启 `noUncheckedIndexedAccess`。它不在 `strict` 的范围之内，需要在 `tsconfig.json` 里单独打开：
+
+```json
+{
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true
+  }
+}
+```
+
+开启之后，`counts.a` 的类型变成 `number | undefined`，写法上更接近 Python 的 `dict.get`。
+
+:::tip[什么时候用 Record，什么时候用 interface]
+判断标准是键名能不能在写代码时一一列举出来。列举得出来（一个用户有 `id`、`name`）就用 `interface`；列举不出来（按商品 id 建的库存表）才用 `Record` 或 `Map`。
+:::
 
 ## 差异与常见陷阱
 
-### 1. Optional vs T | null
+### 1. 把 dict 直译成 `Record<string, unknown>`
 
-```python
-# Python: Optional[T] 等价于 T | None
-from typing import Optional
-
-def find_user(id: int) -> Optional[str]:
-    return None
-```
+这是 Python 开发者写 TypeScript 时最常见的写法，也是最难用的写法：
 
 ```typescript
-// TypeScript: 直接用联合类型
-function findUser(id: number): string | null {
-  return null;
-}
+const user: Record<string, unknown> = { name: "Ada", age: 36 };
 
-// 或者 undefined（更常见）
-function findUser2(id: number): string | undefined {
-  if (id > 0) return "user";
-  // 不写 return，默认返回 undefined
-}
+// @ts-expect-error 每个值都是 unknown，用之前必须收窄
+console.log(user.name.toUpperCase());
+
+// 拼错键名：类型上与正确的键名没有区别
+console.log(user.nmae); // undefined
 ```
 
-> **注意**: TypeScript 的 `null` 和 `undefined` 是两个不同的值。`null` 表示"有值，但是空的"，`undefined` 表示"没有值"。
-
-### 2. 类型位置
-
-| Python            | TypeScript             | 说明           |
-| ----------------- | ---------------------- | -------------- |
-| `name: str`       | `name: string`         | 变量声明       |
-| `def f() -> int:` | `function f(): number` | 返回值位置不同 |
-| `Optional[str]`   | `string \| null`       | 可选类型语法   |
-| `Union[int, str]` | `number \| string`     | 联合类型语法   |
-
-### 3. 运行时检查 vs 编译时检查
-
-```python
-# Python: 类型注解运行时不强制
-def add(a: int, b: int) -> int:
-    return a + b
-
-add("hello", "world")  # 运行时正常，返回 "helloworld"
-```
-
-```typescript
-// TypeScript: 编译时检查
-function add(a: number, b: number): number {
-  return a + b;
-}
-
-add("hello", "world"); // 编译错误！不能把 string 传给 number
-```
-
----
-
-## 开发者对话
-
-🐍 Python 开发者："TypeScript 的类型检查太严格了，我写个简单函数都要报错！"
-
-🦀 TS 开发者："严格才能提前发现问题啊。你想想，Python 的类型注解写错了，运行时才发现。TypeScript 编译时就告诉你错了。"
-
-🐍 Python 开发者："但有时候我就是想传个 `any` 类型的值，Python 多灵活..."
-
-🦀 TS 开发者："TypeScript 也有 `any`，但建议用 `unknown`。`any` 是关掉检查，`unknown` 是延迟检查，更安全。"
-
-```typescript
-// ❌ any: 关掉所有检查（危险）
-let data: any = fetchUser();
-data.foo.bar.baz; // 编译通过，运行时可能爆炸
-
-// ✅ unknown: 延迟检查（安全）
-let data: unknown = fetchUser();
-if (typeof data === "object" && data !== null) {
-  // 类型收窄后才能使用
-}
-```
-
-🐍 Python 开发者："那 `Optional[T]` 和 `T | null` 有什么区别？"
-
-🦀 TS 开发者："本质一样，都是表示'可能有值，可能没有'。但 TypeScript 更灵活："
-
-```typescript
-// 这些都是合法的"可选"类型
-type MaybeString = string | null;
-type MaybeNumber = number | undefined;
-type MaybeUser = User | null | undefined;
-
-// Python 需要这样写
-# MaybeString = Optional[str]  # 只能是 str | None
-```
-
-🐍 Python 开发者："泛型看起来差不多..."
-
-🦀 TS 开发者："是的！但 TypeScript 的泛型推断更智能："
-
-```typescript
-// 不用写类型参数，TypeScript 自动推断
-function identity<T>(value: T): T {
-  return value;
-}
-
-const str = identity("hello"); // 自动推断 T = string
-const num = identity(42); // 自动推断 T = number
-```
-
----
-
-## 试试看
-
-### 预测输出
-
-下面这段 Python 代码，类型注解和实际传入的值不一致，但能运行。猜猜结果是什么？
-
-```python
-from typing import List
-
-def sum_numbers(numbers: List[int]) -> int:
-    return sum(numbers)
-
-# 类型注解说是 List[int]，但传入的是 List[str]
-result = sum_numbers(["1", "2", "3"])
-print(result)  # 输出什么？
-```
-
-<details>
-<summary>点击查看答案</summary>
-
-```
-TypeError: unsupported operand type(s) for +: 'int' and 'str'
-```
-
-Python 的类型注解只是"建议"，运行时不会检查。`sum(["1", "2", "3"])` 尝试把字符串相加，`"1" + "2"` 得到 `"12"`，然后 `"12" + "3"` 得到 `"123"`...
-
-等等，Python 的 `sum()` 默认起始值是 `0`（整数），所以是 `0 + "1"`，类型错误！
-
-这正是 TypeScript 要在编译时阻止的问题。
-
-</details>
-
-### 找错误
-
-下面这段 TypeScript 代码有类型错误，你能找到吗？
+取任何一个字段都要先收窄，拼错键名却没人提醒。固定形状的数据改用 `interface`：
 
 ```typescript
 interface User {
@@ -331,154 +689,521 @@ interface User {
   age: number;
 }
 
-function greetUser(user: User): string {
-  return `Hello, ${user.name}`;
+const user: User = { name: "Ada", age: 36 };
+
+console.log(user.name.toUpperCase()); // ADA
+// @ts-expect-error 没有这个字段
+console.log(user.nmae);
+```
+
+### 2. 多余字段检查只针对字面量
+
+回到「场景与问题」里的第一段代码：
+
+```typescript
+interface User {
+  id: number;
+  name: string;
 }
 
-// 调用
-const result = greetUser({
-  name: "Alice",
-  age: "25", // 有问题吗？
-});
+function displayName(user: User): string {
+  return user.name;
+}
+
+const row = { id: 1, name: "Ada", admin: true };
+displayName(row); // 可以：结构化类型只要求「至少有这些字段」
+
+// @ts-expect-error 直接写字面量时，会检查多余的 admin 字段
+displayName({ id: 1, name: "Ada", admin: true });
+
+console.log(displayName(row)); // Ada
+```
+
+对象字面量只在这一次调用里出现，多出来的字段没有别处可用，多半是拼写错误或误解了类型。所以编译器对字面量额外做一道**多余字段检查**（excess property checking）。对象先存进变量后，它有了自己的身份与用途，多余字段是合法的信息，检查随之放宽。
+
+这不是前后矛盾，而是两条规则叠在一起的结果：赋值看结构（变量可以），字面量再看多余字段（直接写不行）。
+
+### 3. let 放宽了字面量，传不进字面量联合参数
+
+```typescript
+function setMode(mode: "draft" | "published"): void {
+  console.log(mode);
+}
+
+let current = "draft"; // 类型是 string
+const fixed = "draft"; // 类型是 "draft"
+
+// @ts-expect-error string 不能赋给 "draft" | "published"
+setMode(current);
+setMode(fixed); // draft
+
+current = "archived"; // 放宽的理由：current 之后可以被改成任意字符串
+console.log(current); // archived
+```
+
+修法有两种：不需要重新赋值就改用 `const`；确实需要可变，就写上注解 `let current: "draft" | "published" = "draft"`。
+
+### 4. 类型检查通过，不等于运行时正确
+
+结构化类型与类型断言都只看编译期。下面的代码编译没有问题，运行时却会崩溃：
+
+```typescript expect-throw
+const payload: unknown = JSON.parse('{"id": 1}');
+
+// 断言「这就是一个用户」：编译器选择相信，不会做任何检查
+const user = payload as { id: number; name: string };
+
+console.log(user.name.toUpperCase()); // 运行时抛出 TypeError：name 是 undefined
+```
+
+来自外部的数据要先检查、再使用，检查的办法见[类型守卫](../../advanced/type-guards/)。
+
+### 5. `{}` 不是「空对象」
+
+```typescript
+// 想表达「一个对象」，随手写了 {}——它其实接受几乎所有值
+const loose: {} = 42;
+
+// 真正的「没有已知字段的对象」要这样写
+type Empty = Record<string, never>;
+const ok: Empty = {};
+
+// @ts-expect-error 带字段的对象不符合 Empty
+const notOk: Empty = { debug: true };
+
+console.log(typeof loose, ok); // number {}
+```
+
+### 6. 同名 interface 会悄悄合并
+
+`interface` 的声明合并是特性，也是陷阱：两个同名的 `interface` 不会报「重复定义」，而是合成一个。字段类型一致时悄无声息，冲突了才报错：
+
+```typescript expect-error
+interface Options {
+  retries: number;
+}
+
+interface Options {
+  retries: string; // 与上面的 number 冲突
+}
+```
+
+类型一致的重复声明不会有任何提示。给接口起名时要避免与现有类型重名，尤其是全局通用的名字（`Options`、`Config`、`Window`）。
+
+## 优势对比
+
+| 关注点               | Python                          | TypeScript                                                                     |
+| -------------------- | ------------------------------- | ------------------------------------------------------------------------------ |
+| 默认的匹配规则       | 名义类型，`Protocol` 按需结构化 | 结构化类型，私有字段与品牌按需名义化                                           |
+| 固定形状的数据       | `TypedDict`、`dataclass`        | `interface`、`type`                                                            |
+| 字面量字典的推断结果 | `dict[str, object]`，字段名丢失 | 每个字段都保留精确类型                                                         |
+| 字面量类型           | 必须显式写 `Literal`            | `const` 自动保留，`as const` 可锁定对象与数组                                  |
+| 校验的同时保留推断   | 没有直接对应物                  | `satisfies`                                                                    |
+| 类型检查在编译流程里 | 不在，需要单独运行              | 在，`tsc` 直接报错                                                             |
+| 注解的运行时可见性   | 可以读取                        | 完全擦除                                                                       |
+| 按键取不到值时       | 方括号写法抛 `KeyError`         | `Record` 得到 `undefined`，类型上不体现（除非开启 `noUncheckedIndexedAccess`） |
+
+## 试试看
+
+### 预测输出：instanceof
+
+下面代码会输出什么？先猜，再看答案。
+
+```typescript
+class Cat {
+  constructor(public name: string) {}
+}
+
+class Dog {
+  constructor(public name: string) {}
+}
+
+const pet: Cat = new Dog("Rex");
+console.log(pet instanceof Cat, pet.name);
 ```
 
 <details>
 <summary>点击查看答案</summary>
 
-错误在 `age: "25"`。
+输出：`false Rex`。
 
-`age` 应该是 `number` 类型，但 `"25"` 是字符串。
+`Dog` 与 `Cat` 结构相同，所以 `new Dog("Rex")` 可以赋给 `Cat` 类型的变量，编译器不报错。`instanceof` 是运行时的判断，看的是原型链，与类型检查无关，结果是 `false`。
 
-TypeScript 编译时报错：
-
-```
-Type 'string' is not assignable to type 'number'.
-```
-
-修复方法：`age: 25`（数字，不是字符串）
+**Python 里会怎样、为什么会想错**：mypy 会拦下 `pet: Cat = Dog("Rex")`，所以照着 Python 的直觉会以为这行代码根本编译不过。TypeScript 的类型只描述「能怎么用」，不记录「从哪个类来」。
 
 </details>
 
-### 代码翻译
+### 预测类型：数组字面量
+
+`pair[0]` 的类型是什么？为什么 `toFixed` 报错？
+
+```typescript expect-error
+const pair = [1, "a"];
+
+console.log(pair[0].toFixed(1));
+```
+
+<details>
+<summary>点击查看答案</summary>
+
+`pair` 被推断为 `(string | number)[]`——一个「每个元素都可能是字符串或数字」的数组，所以 `pair[0]` 的类型是 `string | number`，上面没有 `toFixed`。
+
+Python 的元组天然可以放不同类型的元素，`point = (1, "a")` 被 mypy 推断为 `tuple[int, str]`，每个位置各有各的类型。JavaScript 的数组默认按同一种元素类型推断；想要「每个位置类型固定」，用 `as const` 得到元组类型：
+
+```typescript
+const pair = [1, "a"] as const;
+// 类型是 readonly [1, "a"]
+
+console.log(pair[0].toFixed(1), pair[1].toUpperCase()); // 1.0 A
+```
+
+</details>
+
+### 预测类型：注解与 satisfies
+
+最后两行里，哪一行会报错？
+
+```typescript expect-error
+type Limits = Record<string, number>;
+
+const a: Limits = { retries: 3 };
+const b = { retries: 3 } satisfies Limits;
+
+console.log(a.retries, b.retries);
+console.log(a.retry, b.retry);
+```
+
+<details>
+<summary>点击查看答案</summary>
+
+只有 `b.retry` 报错，错误是 `Property 'retry' does not exist on type '{ retries: number; }'`。
+
+`a` 的类型是注解的 `Record<string, number>`：任何字符串键都算合法，`a.retry` 静默通过，运行时得到 `undefined`。`b` 经过 `satisfies` 校验后保留了自己的字段，拼错的键名立刻被发现。前一行输出 `3 3`。
+
+</details>
+
+### 找错误
+
+下面代码有**两处**类型错误，能都找出来吗？
+
+```typescript expect-error
+interface Config {
+  host: string;
+  port: number;
+}
+
+const config = { host: "localhost", port: "3000" } satisfies Config;
+
+let env = "prod";
+function isProd(value: "prod" | "dev"): boolean {
+  return value === "prod";
+}
+isProd(env);
+```
+
+<details>
+<summary>点击查看答案</summary>
+
+1. `port: "3000"`——`Config` 要求 `port` 是 `number`，这里给的是字符串。`satisfies` 会做校验，所以报错；换成 `port: 3000` 即可。
+2. `isProd(env)`——`env` 用 `let` 声明，类型被放宽成 `string`，而参数只接受 `"prod" | "dev"`。改成 `const env = "prod"`，或者给 `env` 写上字面量联合的注解。
+
+Python 里的对应情形：给变量写上 `env: Literal["prod", "dev"] = "prod"` 这样的注解之后，mypy 同样能拦下这两类错误。区别在于，Python 不写注解时默认就不检查；TypeScript 不写注解也在检查，靠的是推断。
+
+</details>
+
+## 练习
+
+### 练习 1：TypedDict 翻译成 interface
 
 将以下 Python 代码转换为 TypeScript：
 
 ```python
-from typing import Optional, List
+from typing import TypedDict
 
-def find_first_user(users: List[str]) -> Optional[str]:
-    if users:
-        return users[0]
-    return None
+
+class Product(TypedDict):
+    id: int
+    name: str
+    price: float
+    tags: list[str]
+
+
+def cheapest(products: list[Product]) -> Product | None:
+    if not products:
+        return None
+    return min(products, key=lambda product: product["price"])
+
+
+catalog: list[Product] = [
+    {"id": 1, "name": "keyboard", "price": 299.0, "tags": ["peripherals"]},
+    {"id": 2, "name": "mouse", "price": 99.0, "tags": ["peripherals"]},
+]
+found = cheapest(catalog)
+print(found["name"] if found else None)  # mouse
 ```
 
 <details>
-<summary>点击查看答案</summary>
+<summary>答案</summary>
 
 ```typescript
-function findFirstUser(users: string[]): string | undefined {
-  if (users.length > 0) {
-    return users[0];
-  }
-  return undefined;
+interface Product {
+  id: number;
+  name: string;
+  price: number;
+  tags: string[];
 }
+
+function cheapest(products: Product[]): Product | undefined {
+  if (products.length === 0) {
+    return undefined;
+  }
+  return products.reduce((lowest, product) => (product.price < lowest.price ? product : lowest));
+}
+
+const catalog: Product[] = [
+  { id: 1, name: "keyboard", price: 299, tags: ["peripherals"] },
+  { id: 2, name: "mouse", price: 99, tags: ["peripherals"] },
+];
+
+const found = cheapest(catalog);
+console.log(found?.name); // mouse
 ```
 
-要点：`List[str]` 转成 `string[]`，`Optional[str]` 转成 `string | undefined`（TypeScript 更常用 undefined 表示"没有"），`if users:` 转成 `if (users.length > 0):`。
+**为什么这么写**：
+
+- `TypedDict` 对应 `interface`：都只描述形状，不需要写类。
+- `list[Product]` 对应 `Product[]`；`Product | None` 对应 `Product | undefined`。
+- 取字段从 `product["price"]` 变成 `product.price`，拼错字段名会被编译器发现。
 
 </details>
 
----
+### 练习 2：常量列表与字面量联合
 
-## 优势对比
+后端约定的日志等级如下。请写出一个包含全部等级的常量数组，要求：数组里写错值时编译报错；能用 `includes` 判断一个字符串是否为合法等级。
 
-| 特性       | Python        | TypeScript       |
-| ---------- | ------------- | ---------------- |
-| 类型推断   | 有限          | 强大             |
-| 编译检查   | 无（需 mypy） | 有               |
-| 泛型支持   | 有            | 有（语法更简洁） |
-| 接口       | Protocol      | interface        |
-| 联合类型   | Union[A, B]   | A \| B           |
-| 运行时类型 | 保留          | 擦除             |
+```python
+from typing import Literal
 
----
+Level = Literal["debug", "info", "warning"]
+
+# 注解会检查列表里的每个值：写成 "verbose" 时 mypy 报错
+LEVELS: tuple[Level, ...] = ("debug", "info", "warning")
+
+
+def is_valid(level: str) -> bool:
+    return level in LEVELS
+
+
+print(is_valid("debug"), is_valid("verbose"))  # True False
+```
+
+<details>
+<summary>答案</summary>
+
+```typescript
+type Level = "debug" | "info" | "warning";
+
+// satisfies 校验数组里每一项都是 Level；as const 让它保持只读的元组
+const LEVELS = ["debug", "info", "warning"] as const satisfies readonly Level[];
+
+function isValid(level: string): boolean {
+  // includes 的参数类型是三个等级的字面量联合，先放宽成 string 再比较
+  return (LEVELS as readonly string[]).includes(level);
+}
+
+console.log(isValid("debug"), isValid("verbose")); // true false
+```
+
+**为什么这么写**：
+
+- 没有 `satisfies readonly Level[]`，数组里混进 `"verbose"` 不会有任何提示——它只是一个普通的字符串。
+- 没有 `as const`，数组会被推断成 `string[]`，当数据用没问题，但推导不出精确的类型。需要时可以写 `type Level = (typeof LEVELS)[number]`，反过来让类型跟着数据走。
+- `LEVELS` 是只读元组，`includes` 的参数类型被限定为三个等级的字面量联合；放宽成 `readonly string[]` 之后才能传入任意字符串。
+
+</details>
+
+### 练习 3：不写类，也能满足参数类型
+
+下面的 Python 代码用 `Protocol` 让 `badge` 接受任何带 `name` 属性的对象。改写成 TypeScript，要求同样不强制调用方写类：
+
+```python
+from typing import Protocol
+
+
+class Named(Protocol):
+    name: str
+
+
+def badge(item: Named) -> str:
+    return f"[{item.name}]"
+
+
+class Server:
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+
+print(badge(Server("srv1")))  # [srv1]
+```
+
+<details>
+<summary>答案</summary>
+
+```typescript
+interface Named {
+  name: string;
+}
+
+function badge(item: Named): string {
+  return `[${item.name}]`;
+}
+
+// 不需要写类：一个满足形状的对象字面量就够了，多出来的 port 字段也不影响
+const server = { name: "srv1", port: 8080 };
+
+console.log(badge(server)); // [srv1]
+
+// @ts-expect-error 字面量直接传参时会检查多余字段；带多余字段的对象要先放进变量
+badge({ name: "srv1", port: 8080 });
+```
+
+**为什么这么写**：
+
+- TypeScript 默认就是结构化类型，`Protocol` 在这里没有对应的语法——`interface` 本身就只描述形状。
+- 调用方不必为了满足参数类型去写一个类或做继承，对象字面量、`JSON.parse` 的结果、别的接口的对象，只要形状对得上都可以传。
+- 最后一段演示了多余字段检查：直接在调用里写带未知字段的字面量会被拦下，先放进变量则可以。
+
+</details>
 
 ## 自测清单
 
-- 能给变量、参数、返回值加类型注解并区分「标注」与「推断」
-- 能用 `interface` / `type` 描述对象形状并说明二者差异
-- 能用联合类型与字面量类型表达受限取值
-- 能在开启 `strictNullChecks` 后正确处理 `null` / `undefined`
-- 能对照 Python 的 type hints，说明 TS 类型在编译后去了哪里
+- 能说出名义类型与结构化类型的区别，并解释为什么 `p: Point = new Pixel(...)` 能通过检查
+- 能用 `interface` 与 `type` 描述对象形状，并列出两者各自独占的能力
+- 能解释 `const` 与 `let` 推断出的字面量类型为何不同，以及 `as const` 做了什么
+- 能写出 `satisfies`，并说明它与类型注解、类型断言的区别
+- 能说明 `unknown`、`object`、`{}` 各自接受哪些值，以及它们与 Python 的 `object`、`Any` 如何对应
+- 能解释多余字段检查为什么只针对对象字面量
+- 能说出 `Record` 与 `interface` 各自适用的场合，以及按索引取值时类型上的隐患
+- 能对照 Python 的 type hints，说明类型在运行时去了哪里
 
 ## 面试追问
 
-### 基础问题
-
-**Q: TypeScript 的 `any` 和 `unknown` 有什么区别？**
-
-:::tip[答案要点]
-
-- `any`: 关闭类型检查，可以访问任意属性，危险
-- `unknown`: 类型安全的 any，必须先类型收窄才能使用
+### 问题 1：interface 和 type 有什么区别？
 
 ```typescript
-let anyValue: any = "hello";
-anyValue.foo(); // 编译通过，运行时崩溃
+// type 独占：联合、元组、原始类型
+type Id = string | number;
+type Pair = [number, string];
 
-let unknownValue: unknown = "hello";
-unknownValue.foo(); // 编译错误！
-if (typeof unknownValue === "string") {
-  unknownValue.toUpperCase(); // OK
+// interface 独占：声明合并
+interface Panel {
+  title: string;
 }
+interface Panel {
+  theme: string;
+}
+
+const panel: Panel = { title: "设置", theme: "dark" };
+console.log(panel.title, panel.theme); // 设置 dark
 ```
 
-:::
+两者都能描述对象形状，也都能被 `class` 实现。`type` 能表达联合、元组、原始类型以及映射类型、条件类型这类运算结果；`interface` 能被 `extends` 扩展，同名声明会自动合并，而 `type` 重名直接报错。对象形状两种写法可以互相赋值，选哪一种主要是团队约定。
 
-**Q: 什么时候使用 `interface` vs `type`？**
+### 问题 2：什么是结构化类型？它会带来哪些看起来矛盾的行为？
 
-:::tip[答案要点]
+类型是否兼容只看结构，不看声明处的名字。由此带来的几个现象：
 
-- `interface`: 定义对象形状，可以被 extends/implements，声明合并
-- `type`: 类型别名，支持联合类型、交叉类型、映射类型
+- 两个没有继承关系、字段相同的类可以互相赋值，而 `instanceof` 的结果是 `false`。
+- 一个带多余字段的对象，先存进变量再传参没问题，直接在调用里写字面量却被拦下（多余字段检查只针对字面量）。
+- 想让类型按「身份」区分，要靠私有字段或品牌类型。
 
 ```typescript
-// interface 可以被扩展
-interface User {
-  name: string;
-}
-interface User {
-  age: number; // 声明合并
+class Account {
+  constructor(private owner: string) {}
 }
 
-// type 支持更多类型操作
-type ID = string | number;
-type UserWithID = User & { id: ID };
+class Wallet {
+  constructor(private owner: string) {}
+}
+
+// @ts-expect-error 私有字段让两个类回到名义类型
+const wallet: Wallet = new Account("ada");
 ```
 
-经验法则：优先用 `interface`，需要高级类型操作时用 `type`。
-:::
+Python 的方向相反：默认按类匹配，需要结构化时显式写 `Protocol`。
 
-### 进阶问题
+### 问题 3：satisfies 和类型注解、类型断言有什么区别？
 
-**Q: TypeScript 如何处理 `null` 和 `undefined`？**
+| 写法                             | 是否校验   | 变量的最终类型       |
+| -------------------------------- | ---------- | -------------------- |
+| `const c: Config = obj`          | 校验       | 注解的类型           |
+| `const c = obj satisfies Config` | 校验       | 对象推断出的精确类型 |
+| `const c = obj as Config`        | **不校验** | 断言的类型           |
 
-:::tip[答案要点]
-TypeScript 有 `strictNullChecks` 选项：
+注解会丢掉对象原本的字段信息，断言则完全不检查。`satisfies` 取两者中间的位置：既确认对象满足某个类型，又保留更精确的推断结果，适合写配置对象、常量列表这类「既要校验、又要保留细节」的场合。
+
+### 问题 4：为什么 const 和 let 推断出的类型不一样？
 
 ```typescript
-// strictNullChecks: true（推荐）
-let name: string = null; // 错误！
-let name: string | null; // OK
+let mode = "draft";
+const kind = "circle";
 
-// 可选属性自动加上 | undefined
-interface User {
-  name: string;
-  age?: number; // number | undefined
-}
+type Mode = typeof mode; // string
+type Kind = typeof kind; // "circle"
+
+const next: Mode = "published";
+// @ts-expect-error kind 只能是 "circle"
+const other: Kind = "square";
+
+console.log(mode, next); // draft published
 ```
 
-:::
+`const` 变量不可能被重新赋值，把 `"draft"` 保留成只有一个值的字面量类型没有任何代价。`let` 变量之后可能被赋别的值，类型必须放宽到 `string`。对象字面量里的字段默认也会被放宽；加上 `as const` 可以让整个对象（递归地）变成只读的字面量类型。
+
+### 问题 5：unknown、any、object、`{}` 有什么区别？
+
+- `unknown`：顶类型。任何值都可以赋给它，但使用前必须收窄。
+- `any`：关闭类型检查。能赋给任何类型，也能从它身上访问任何成员，错误要到运行时才暴露。
+- `object`：非原始值。对象、数组、函数可以，数字、字符串不行。
+- `{}`：除 `null`、`undefined` 之外的一切值。它不是「空对象」，表达「没有已知字段的对象」应该用 `Record<string, never>`。
+
+```typescript
+const anything: unknown = 42;
+const boxed: object = [1, 2];
+const loose: {} = "text";
+
+// @ts-expect-error unknown 不能直接当 string 用
+const text: string = anything;
+
+console.log(typeof anything, Array.isArray(boxed), loose); // number true text
+```
+
+### 问题 6：TypeScript 的类型是静态的还是动态的？
+
+TypeScript 的类型检查是静态的：在编译期完成，之后类型被完全擦除，编译产物是普通的 JavaScript。因此：
+
+- 类型正确不代表运行时正确，来自外部的数据要先校验再使用。
+- `as` 断言只是让编译器换一个角度看值，不做任何转换。
+- `instanceof` 这类运行时判断，与类型检查是两套互不相通的机制。
+
+Python 的注解同样是静态检查、运行时不强制，区别是注解本身在运行时可以读取。两门语言都需要「类型检查器」这道工序；TypeScript 把它放在编译里，Python 需要另外运行。
+
+### 问题 7：Record 按索引取值有什么隐患？
+
+`Record<string, number>` 承诺「任何字符串键取出来都是 `number`」，但取不到时运行时得到的是 `undefined`，类型上体现不出来。三种应对：
+
+- 键名固定可枚举时，改用 `interface`，拼错键名会被发现。
+- 开启 `noUncheckedIndexedAccess`，索引访问的类型变成 `number | undefined`。
+- 键确实动态时改用 `Map`，`get` 的返回类型永远是值与 `undefined` 的联合。
+
+```typescript
+const counts: Record<string, number> = { a: 1 };
+const stats = new Map<string, number>([["a", 1]]);
+
+console.log(counts.zz, stats.get("zz")); // undefined undefined
+```
+
+类型上 `counts.zz` 是 `number`、`stats.get("zz")` 是 `number | undefined`，运行时两者都是 `undefined`。
 
 ---
 

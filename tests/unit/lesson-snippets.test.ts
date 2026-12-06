@@ -15,7 +15,12 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { extractSnippets, lintSnippets, typecheckSnippets } from "../../scripts/snippet-lint.mjs";
 
-const GUARDED_LESSONS = ["advanced/generics", "advanced/type-programming", "advanced/type-guards"];
+const GUARDED_LESSONS = [
+  "migration/types",
+  "advanced/generics",
+  "advanced/type-guards",
+  "advanced/type-programming",
+];
 
 function lessonSource(lesson: string): string {
   return readFileSync(join(process.cwd(), "src/content/docs/paths", `${lesson}.mdx`), "utf8");

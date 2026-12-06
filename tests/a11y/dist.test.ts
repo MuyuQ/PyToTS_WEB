@@ -38,11 +38,15 @@ function loadPage(page: string): string {
 /** 在页面自身的 JS 上下文里跑 axe（runScripts: outside-only，页面脚本不执行） */
 async function axeViolations(html: string): Promise<{ id: string; impact: string | null }[]> {
   const dom = new JSDOM(html, { runScripts: "outside-only", pretendToBeVisual: true });
-  dom.window.eval(readFileSync(resolve("node_modules/axe-core/axe.min.js"), "utf8"));
-  const violations = await dom.window.eval(
-    "axe.run(document, { resultTypes: ['violations'] }).then((r) => JSON.parse(JSON.stringify(r.violations)))"
-  );
-  return violations as { id: string; impact: string | null }[];
+  try {
+    dom.window.eval(readFileSync(resolve("node_modules/axe-core/axe.min.js"), "utf8"));
+    const violations = await dom.window.eval(
+      "axe.run(document, { resultTypes: ['violations'] }).then((r) => JSON.parse(JSON.stringify(r.violations)))"
+    );
+    return violations as { id: string; impact: string | null }[];
+  } finally {
+    dom.window.close();
+  }
 }
 
 describe.each(PAGES)("真实页面可访问性：/%s", (page) => {
@@ -55,7 +59,9 @@ describe.each(PAGES)("真实页面可访问性：/%s", (page) => {
       blocking.map((v) => `${v.id}(${v.impact})`),
       `发现阻断级违规：${blocking.map((v) => v.id).join(", ")}`
     ).toEqual([]);
-  }, 30_000);
+    // 长课程页（约 7000 个元素、40 个以上代码块）的 axe 分析在 JSDOM 里约需 20 秒，
+    // 与其他测试文件并行、CPU 被抢占时更久。30 秒会在重负载下把耗时误报成超时。
+  }, 60_000);
 
   it("html[lang]、title、单一 h1、站点主导航 aria-label", () => {
     const dom = new JSDOM(html);

@@ -35,19 +35,29 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
       ],
     },
     {
-      question: "TypeScript 中如何表示可选参数？",
+      question:
+        "用户数据的字段固定为 id 与 name。把类型写成 Record<string, unknown>（而不是 interface）会带来什么问题？",
       options: [
-        { text: "name?: string", correct: true, explanation: "使用 ? 标记可选参数" },
         {
-          text: "name: string | None",
-          correct: false,
-          explanation: "这是错误的语法，应该使用联合类型 string | undefined",
+          text: "取任何字段都要先收窄，拼错键名也不会被发现",
+          correct: true,
+          explanation:
+            "Record<string, unknown> 的值类型是 unknown，且任意字符串键都算合法。字段固定时应该用 interface 描述形状",
         },
-        { text: "name = None", correct: false, explanation: "这是 Python 的写法" },
         {
-          text: "optional name: string",
+          text: "Record 只能表示 Map，不能表示普通对象",
           correct: false,
-          explanation: "TypeScript 不使用 optional 关键字",
+          explanation: "Record 描述的就是普通对象的键值结构，问题出在它丢失了具体的字段信息",
+        },
+        {
+          text: "Record 的键只能是 number",
+          correct: false,
+          explanation: "Record 的第一个类型参数可以是 string、number 或 symbol",
+        },
+        {
+          text: "没有问题，Record<string, unknown> 与 interface 完全等价",
+          correct: false,
+          explanation: "两者差别很大：interface 能发现拼错的键名，取值也不需要收窄",
         },
       ],
     },
@@ -69,57 +79,282 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
       ],
     },
     {
-      question: "在 TypeScript 中，`const` 和 `let` 的主要区别是什么？",
+      question:
+        "Python 的类 Pixel 与 Point 字段完全相同、没有继承关系。把这段代码搬到 TypeScript 后，const p: Point = new Pixel(1, 2) 的结果是？",
       options: [
         {
-          text: "const 声明的变量不能重新赋值",
+          text: "编译通过：TypeScript 只看结构，Pixel 具备 Point 要求的全部成员",
           correct: true,
-          explanation: "const 用于声明常量，let 用于声明可变变量",
+          explanation:
+            "这叫结构化类型。Python 的 mypy 按类匹配，会拦下这行代码；TypeScript 默认按形状匹配",
         },
         {
-          text: "const 是常量，let 是变量",
+          text: "编译报错：Pixel 与 Point 没有继承关系",
           correct: false,
-          explanation: "虽然结果正确，但这不是技术解释",
+          explanation: "这是 mypy 对 Python 代码的判定；TypeScript 不看继承关系",
         },
-        { text: "const 有块级作用域，let 没有", correct: false, explanation: "两者都有块级作用域" },
-        { text: "没有区别", correct: false, explanation: "两者有重要区别" },
+        {
+          text: "编译报错：两个类不能有相同的字段",
+          correct: false,
+          explanation: "字段相同正是它们能互相赋值的原因",
+        },
+        {
+          text: "编译通过，并且 p instanceof Point 为 true",
+          correct: false,
+          explanation: "instanceof 是运行时判断，看的是原型链，结果是 false",
+        },
       ],
     },
     {
-      question: "TypeScript 中 `any` 类型的作用是什么？",
+      question: "【预测输出】预测以下 TypeScript 代码的输出",
+      questionType: "prediction",
+      codeSnippets: {
+        typescript:
+          'class Cat {\n  constructor(public name: string) {}\n}\n\nclass Dog {\n  constructor(public name: string) {}\n}\n\nconst pet: Cat = new Dog("Rex");\nconsole.log(pet instanceof Cat, pet.name);',
+      },
       options: [
         {
-          text: "绕过类型检查，允许任何类型的值",
+          expected: "false Rex",
+          text: "false Rex",
           correct: true,
-          explanation: "any 表示任意类型，会失去类型安全",
+          explanation:
+            "Cat 与 Dog 结构相同，赋值通过类型检查；instanceof 看原型链，Dog 的实例不是 Cat",
         },
-        { text: "表示数组类型", correct: false, explanation: "数组类型是 T[] 或 Array<T>" },
-        { text: "表示可选类型", correct: false, explanation: "可选类型用 ? 标记" },
-        { text: "表示未知类型", correct: false, explanation: "未知类型是 unknown" },
+        {
+          expected: "true Rex",
+          text: "true Rex",
+          correct: false,
+          explanation: "变量标注成 Cat 不会改变对象的实际类型，instanceof Cat 仍是 false",
+        },
+        {
+          expected: "编译报错",
+          text: "编译报错，无法运行",
+          correct: false,
+          explanation: "TypeScript 按结构匹配，两个类字段相同，这行赋值合法",
+        },
+        {
+          expected: "false undefined",
+          text: "false undefined",
+          correct: false,
+          explanation: "pet.name 就是构造时传入的 Rex",
+        },
       ],
     },
     {
-      question: "Python 的 `dict[str, int]` 在 TypeScript 中如何表示？",
+      question: "两处调用，哪一处会报编译错误？",
+      codeSnippets: {
+        typescript:
+          'interface User {\n  id: number;\n  name: string;\n}\n\nfunction displayName(user: User): string {\n  return user.name;\n}\n\nconst row = { id: 1, name: "Ada", admin: true };\ndisplayName(row); // (1)\ndisplayName({ id: 1, name: "Ada", admin: true }); // (2)',
+      },
       options: [
         {
-          text: "Record<string, number>",
+          text: "(2)：直接写在调用里的对象字面量会被检查多余字段",
           correct: true,
-          explanation: "Record<K, V> 表示键值对映射",
+          explanation:
+            "字面量里的未知字段多半是拼写错误，编译器对它做多余字段检查；先存进变量后只看结构，多余字段不影响赋值",
         },
         {
-          text: "Map<string, number>",
+          text: "(1)：row 多了一个 admin 字段，不能传给 User 类型的参数",
           correct: false,
-          explanation: "Map 也可以，但 Record 更常用",
+          explanation: "赋值只看结构：row 具备 User 要求的全部字段，可以传入",
         },
         {
-          text: "{string: number}",
+          text: "(1) 和 (2) 都报错",
           correct: false,
-          explanation: "这是对象字面量类型，不是 Record",
+          explanation: "(1) 只做结构比较，是通过的",
         },
         {
-          text: "Dictionary<string, number>",
+          text: "(1) 和 (2) 都不报错：多余的字段从不影响类型",
           correct: false,
-          explanation: "TypeScript 没有 Dictionary 类型",
+          explanation: "(2) 是对象字面量，会被检查多余字段",
+        },
+      ],
+    },
+    {
+      question: "下面哪个调用能通过编译？",
+      codeSnippets: {
+        typescript:
+          'function setMode(mode: "draft" | "published"): void {\n  console.log(mode);\n}\n\nlet current = "draft";\nconst fixed = "draft";',
+      },
+      options: [
+        {
+          text: "setMode(fixed)",
+          correct: true,
+          explanation:
+            'const 保留字面量类型，fixed 的类型是 "draft"；let 声明的 current 被放宽成 string',
+        },
+        {
+          text: "setMode(current)",
+          correct: false,
+          explanation: "current 用 let 声明，类型被放宽成 string，不能赋给字面量联合",
+        },
+        {
+          text: 'setMode("archived")',
+          correct: false,
+          explanation: '"archived" 不在 "draft" | "published" 之内',
+        },
+        {
+          text: "三个都报错：字面量联合类型的参数无法接收变量",
+          correct: false,
+          explanation: "const 声明的变量保留字面量类型，可以传入",
+        },
+      ],
+    },
+    {
+      question: "关于 as const，下面哪项正确？",
+      options: [
+        {
+          text: "让对象或数组（包括嵌套层级）变成只读的字面量类型，常用于常量列表与配置",
+          correct: true,
+          explanation: "它只影响类型，是 Python 的 Literal 加 Final 的近似对应写法",
+        },
+        {
+          text: "等同于 const 声明，只适用于变量声明",
+          correct: false,
+          explanation: "as const 是类型断言，可以写在对象、数组字面量后面",
+        },
+        {
+          text: "在运行时冻结对象，修改属性会抛出错误",
+          correct: false,
+          explanation: "运行时冻结要用 Object.freeze；as const 编译后完全消失",
+        },
+        {
+          text: "放宽类型：把 string 放宽成任意字面量",
+          correct: false,
+          explanation: "方向相反：as const 把类型收窄到具体的字面量",
+        },
+      ],
+    },
+    {
+      question: "最后两行里，哪一行会报编译错误？",
+      codeSnippets: {
+        typescript:
+          "type Limits = Record<string, number>;\n\nconst a: Limits = { retries: 3 };\nconst b = { retries: 3 } satisfies Limits;\n\nconsole.log(a.retry); // (1)\nconsole.log(b.retry); // (2)",
+      },
+      options: [
+        {
+          text: "(2)：satisfies 校验之后 b 保留了具体字段，retry 是拼错的键名",
+          correct: true,
+          explanation:
+            "(1) 不报错：a 的类型是 Record<string, number>，任何字符串键都算合法，运行时得到 undefined",
+        },
+        {
+          text: "(1)：a 的类型不允许出现 retries 以外的键",
+          correct: false,
+          explanation: "Record<string, number> 的键是任意字符串，a.retry 静默通过",
+        },
+        {
+          text: "(1) 和 (2) 都报错",
+          correct: false,
+          explanation: "(1) 的类型允许任意键，不会报错",
+        },
+        {
+          text: "(1) 和 (2) 都不报错：satisfies 与类型注解的效果完全相同",
+          correct: false,
+          explanation:
+            "效果不同：注解会把变量类型变成注解的类型，satisfies 保留对象推断出的精确类型",
+        },
+      ],
+    },
+    {
+      question: "关于 interface 与 type，下面哪项正确？",
+      options: [
+        {
+          text: "type 能表达联合、元组与映射类型；interface 可以被 extends 扩展，同名声明会自动合并",
+          correct: true,
+          explanation: "两者描述的对象形状可以互相赋值；对象形状优先 interface，其余用 type",
+        },
+        {
+          text: "interface 能表达联合类型，type 不能",
+          correct: false,
+          explanation: "说反了：联合类型只能用 type 表达",
+        },
+        {
+          text: "两者描述的对象形状不能互相赋值",
+          correct: false,
+          explanation: "TypeScript 按结构匹配，interface 与 type 描述的相同形状完全互通",
+        },
+        {
+          text: "同名 type 会像 interface 一样自动合并",
+          correct: false,
+          explanation: "同名 type 报 Duplicate identifier，没有声明合并",
+        },
+      ],
+    },
+    {
+      question: "下面哪个声明会报编译错误？",
+      options: [
+        {
+          text: "const value: object = 42;",
+          correct: true,
+          explanation: "object 只接受非原始值（对象、数组、函数），数字不行",
+        },
+        {
+          text: "const value: unknown = 42;",
+          correct: false,
+          explanation: "unknown 是顶类型，任何值都可以赋给它",
+        },
+        {
+          text: "const value: {} = 42;",
+          correct: false,
+          explanation: "{} 不是「空对象」，它接受除 null、undefined 之外的一切值",
+        },
+        {
+          text: "const value: object = [1, 2];",
+          correct: false,
+          explanation: "数组是非原始值，可以赋给 object",
+        },
+      ],
+    },
+    {
+      question:
+        "Python 里用 TypedDict 而不是 dict[str, object] 描述固定形状的数据，原因与 TypeScript 里的哪种做法最接近？",
+      options: [
+        {
+          text: "用 interface 而不是 Record<string, unknown>：都能让拼错键名、缺字段被检查器发现",
+          correct: true,
+          explanation: "两者都只描述形状、不需要写类，运行时都是普通的数据容器",
+        },
+        {
+          text: "用 any 代替具体类型：两者都关闭了类型检查",
+          correct: false,
+          explanation: "TypedDict 与 interface 都是加强检查，不是关闭检查",
+        },
+        {
+          text: "用类型断言 as：两者都在运行时把数据转换成指定的形状",
+          correct: false,
+          explanation: "TypedDict 在运行时就是 dict，as 也从不转换数据",
+        },
+        {
+          text: "用 enum：两者都把字段名限制为固定的几个值",
+          correct: false,
+          explanation: "enum 限制的是取值，与描述对象形状无关",
+        },
+      ],
+    },
+    {
+      question: "Python 的 cast(str, value) 与 TypeScript 的 value as string 有什么共同点？",
+      options: [
+        {
+          text: "都只影响检查器，运行时不做任何转换",
+          correct: true,
+          explanation:
+            'cast(int, "hello") 得到的仍是字符串；as 之后对象也原样不变。外部数据要先检查再断言',
+        },
+        {
+          text: "都会在运行时把值转换成目标类型",
+          correct: false,
+          explanation: "两者在运行时都不做任何事情",
+        },
+        {
+          text: "都会先校验值的真实类型，不符时抛出异常",
+          correct: false,
+          explanation: "校验并抛错的是 Python 的 assert 或 TypeScript 的断言函数",
+        },
+        {
+          text: "Python 的 cast 会转换，TypeScript 的 as 不会",
+          correct: false,
+          explanation: "cast 与 as 一样，只是让检查器按目标类型看待这个值",
         },
       ],
     },
