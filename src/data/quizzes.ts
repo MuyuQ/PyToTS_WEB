@@ -1258,48 +1258,358 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
   // Advanced: 类型守卫
   typeGuards: [
     {
-      question: "typeof x === 'number' 是什么？",
+      question: "【预测输出】预测以下 TypeScript 代码的输出",
+      questionType: "prediction",
+      codeSnippets: {
+        typescript:
+          'function show(value: unknown): string {\n  if (typeof value === "object") {\n    return "object";\n  }\n  return typeof value === "string" ? value.toUpperCase() : "other";\n}\n\nconsole.log(show(null), show("ts"));',
+      },
       options: [
-        { text: "类型守卫", correct: true, explanation: "typeof 用于原始类型的类型守卫" },
-        { text: "类型断言", correct: false, explanation: "类型断言使用 as 或 <Type>" },
-        { text: "类型推断", correct: false, explanation: "推断是编译器自动完成的" },
-        { text: "类型别名", correct: false, explanation: "别名使用 type 定义" },
+        {
+          expected: "object TS",
+          text: "object TS",
+          correct: true,
+          explanation:
+            'typeof null 的结果是 "object"（JavaScript 早期实现留下的行为），所以 null 进了第一个分支。判断对象时要补上 value !== null',
+        },
+        {
+          expected: "other TS",
+          text: "other TS",
+          correct: false,
+          explanation:
+            '这是按 Python 的直觉（None 有独立的 NoneType）得到的结果；JavaScript 里 typeof null 恰恰是 "object"',
+        },
+        {
+          expected: "null TS",
+          text: "null TS",
+          correct: false,
+          explanation: 'typeof 不会返回 "null"，空值会被归到 "object"',
+        },
+        {
+          expected: "TypeError",
+          text: "运行时抛出 TypeError",
+          correct: false,
+          explanation:
+            "两个分支都没有读取 null 的属性，不会抛错；出错的是判断本身，它把 null 当成了对象",
+        },
       ],
     },
     {
-      question: "instanceof 用于检查？",
+      question: "【预测输出】判断列表是否有元素：Python 与 TypeScript 代码分别输出什么？",
+      questionType: "prediction",
+      codeSnippets: {
+        python: 'items = []\nprint("有元素" if items else "空")',
+        typescript: 'const items: number[] = [];\nconsole.log(items ? "有元素" : "空");',
+      },
       options: [
-        { text: "对象是否是某类的实例", correct: true, explanation: "检查原型链" },
-        { text: "原始类型", correct: false, explanation: "instanceof 用于对象" },
-        { text: "类型相等", correct: false, explanation: "使用 === 检查值相等" },
-        { text: "属性存在", correct: false, explanation: "使用 in 操作符检查属性" },
+        {
+          expected: "Python: 空; TypeScript: 有元素",
+          text: "Python: 空; TypeScript: 有元素",
+          correct: true,
+          explanation:
+            "Python 把空容器当假值；JavaScript 的假值只有 false、0、空字符串、null、undefined、NaN，空数组是真值",
+        },
+        {
+          expected: "Python: 空；TypeScript: 空",
+          text: "Python: 空；TypeScript: 空",
+          correct: false,
+          explanation: "照搬 Python 的直觉会得到这个答案，但 [] 在 JavaScript 里是真值",
+        },
+        {
+          expected: "Python: 有元素；TypeScript: 有元素",
+          text: "Python: 有元素；TypeScript: 有元素",
+          correct: false,
+          explanation: "Python 的空列表是假值，输出的是「空」",
+        },
+        {
+          expected: "都会抛出 TypeError",
+          text: "两边都抛出 TypeError",
+          correct: false,
+          explanation: "空数组是合法的值，两段代码都能正常运行",
+        },
       ],
     },
     {
-      question: "TypeScript 的 in 操作符用于？",
+      question:
+        "isString 的返回类型写成 boolean 时，upper 函数里的 value.toUpperCase() 为什么报错？",
+      codeSnippets: {
+        typescript:
+          'function isString(value: unknown): boolean {\n  return typeof value === "string";\n}\n\nfunction upper(value: unknown): string {\n  if (isString(value)) {\n    return value.toUpperCase();\n  }\n  return "";\n}',
+      },
       options: [
-        { text: "检查属性是否存在于对象中", correct: true, explanation: "'prop' in obj" },
-        { text: "检查值在数组中", correct: false, explanation: "数组使用 includes()" },
-        { text: "遍历对象", correct: false, explanation: "for...in 用于遍历" },
-        { text: "检查类型", correct: false, explanation: "typeof 用于类型检查" },
+        {
+          text: "boolean 只表达真假，没有把「value 是 string」这个信息带回来；返回类型要写成 value is string",
+          correct: true,
+          explanation:
+            "类型谓词告诉编译器：函数返回 true 时，实参可以当成 string。函数体一个字都不用改",
+        },
+        {
+          text: "value 的类型是 unknown，无论怎么判断都不能调用它的方法",
+          correct: false,
+          explanation:
+            "经过编译器认得的判断（typeof、instanceof、类型谓词等）之后，unknown 会被收窄成具体类型",
+        },
+        {
+          text: "函数体只有一行 return，编译器要求守卫函数至少包含一个 if",
+          correct: false,
+          explanation: "编译器不看函数体，只看签名",
+        },
+        {
+          text: "问题出在函数体用了 typeof，换成 instanceof 就能通过编译",
+          correct: false,
+          explanation: "问题在返回类型，不在函数体；instanceof 也不能用来判断字符串这样的原始值",
+        },
       ],
     },
     {
-      question: "用户自定义类型守卫使用什么关键字？",
+      question: "关于类型谓词 function isNumber(value: unknown): value is number，下面哪项正确？",
       options: [
-        { text: "is", correct: true, explanation: "function isString(x: unknown): x is string" },
-        { text: "typeof", correct: false, explanation: "typeof 是内置操作符" },
-        { text: "guard", correct: false, explanation: "没有 guard 关键字" },
-        { text: "assert", correct: false, explanation: "assert 用于断言函数" },
+        {
+          text: '编译器只检查签名、不核对函数体：函数体写成 typeof value === "string" 也照样编译通过',
+          correct: true,
+          explanation:
+            "谓词是一份「相信我」的声明。写反的谓词比没有谓词更危险，所以谓词要保持简短、便于人工核对",
+        },
+        {
+          text: "编译器会分析函数体，发现与声明不符就报错",
+          correct: false,
+          explanation: "编译器不核对函数体；运行时的判断结果不会自动进入类型系统",
+        },
+        {
+          text: "调用谓词时，运行时会执行一次由编译器生成的类型检查",
+          correct: false,
+          explanation: "类型在编译后擦除，运行时执行的只是函数体里写的代码",
+        },
+        {
+          text: "谓词只在 strict 模式下生效，关闭 strict 后退化为 boolean",
+          correct: false,
+          explanation: "谓词与 strict 无关，任何模式下都按签名收窄",
+        },
       ],
     },
     {
-      question: "类型收窄（Narrowing）的作用是？",
+      question: "断言函数 assertIsString(value: unknown): asserts value is string 的特点是？",
       options: [
-        { text: "缩小类型的范围", correct: true, explanation: "根据条件判断缩小联合类型范围" },
-        { text: "创建新类型", correct: false, explanation: "不是创建新类型" },
-        { text: "转换类型", correct: false, explanation: "类型转换使用 as" },
-        { text: "删除类型", correct: false, explanation: "不是删除类型" },
+        {
+          text: "不成立时抛错；调用之后的代码里 value 被收窄为 string，调用处不需要写 if",
+          correct: true,
+          explanation: "断言函数表达「不成立就是程序错误」，适合拦截不该出现的输入",
+        },
+        {
+          text: "返回 boolean，必须配合 if 使用，两个分支各做处理",
+          correct: false,
+          explanation: "这是类型谓词（x is T）的用法",
+        },
+        {
+          text: "与类型断言 value as string 完全等价，都不做运行时检查",
+          correct: false,
+          explanation: "as 什么也不检查；断言函数的函数体是真实的运行时检查，不成立会抛错",
+        },
+        {
+          text: "只能接收类类型的参数，不能用于 string 这样的原始类型",
+          correct: false,
+          explanation: "参数类型是 unknown，任何值都可以传入",
+        },
+      ],
+    },
+    {
+      question: "default 分支里 const exhaustive: never = status 这一行的作用是？",
+      codeSnippets: {
+        typescript:
+          'function label(status: "idle" | "loading" | "done"): string {\n  switch (status) {\n    case "idle":\n      return "未开始";\n    case "loading":\n      return "加载中";\n    case "done":\n      return "已完成";\n    default: {\n      const exhaustive: never = status;\n      return exhaustive;\n    }\n  }\n}',
+      },
+      options: [
+        {
+          text: "所有成员都被处理时 status 在 default 里是 never，赋值成立；将来新增成员却漏写 case 时，这个赋值会编译报错",
+          correct: true,
+          explanation:
+            "这叫穷尽检查。Python 里对应的是 mypy 配合 assert_never；TypeScript 把这件事交给了编译器本身",
+        },
+        {
+          text: "把 status 转换成 never 类型，在运行时清空这个变量",
+          correct: false,
+          explanation: "never 只是类型，运行时不存在，也不会改动任何值",
+        },
+        {
+          text: "告诉编译器跳过 default 分支的检查，相当于 any",
+          correct: false,
+          explanation: "恰恰相反：never 不接受任何值，漏掉成员时赋值立刻报错",
+        },
+        {
+          text: "default 分支现在执行不到，属于死代码，可以删掉",
+          correct: false,
+          explanation: "删掉之后，新增成员却漏写 case 时不再有人报错；这个分支就是留给那种情况用的",
+        },
+      ],
+    },
+    {
+      question: "这段代码里，哪一行会报编译错误？",
+      codeSnippets: {
+        typescript:
+          'function demo(): void {\n  const fixed: string | undefined = "ts";\n  let later: string | undefined = "ts";\n  if (fixed && later) {\n    [1].forEach(() => {\n      console.log(fixed.length); // (1)\n      console.log(later.length); // (2)\n    });\n    later = undefined; // (3)\n  }\n}',
+      },
+      options: [
+        {
+          text: "(2)：later 在闭包创建之后被重新赋值，闭包里的收窄随之作废",
+          correct: true,
+          explanation:
+            "TypeScript 5.4 起，let 变量只要在闭包创建之后没有再被赋值，闭包里就保留收窄；一旦之后再赋值，就回到声明的类型 string | undefined",
+        },
+        {
+          text: "(1)：回调里的收窄一律丢失，fixed 也不例外",
+          correct: false,
+          explanation: "const 变量不可能被重新赋值，收窄在回调里保留",
+        },
+        {
+          text: "(3)：不能把 undefined 赋给 string | undefined 类型的变量",
+          correct: false,
+          explanation: "声明的类型本来就包含 undefined，这一行没有问题",
+        },
+        {
+          text: "都能通过编译：两个变量在 if 里都被收窄成 string",
+          correct: false,
+          explanation: "fixed 没问题，later 因为之后的重新赋值而失去收窄",
+        },
+      ],
+    },
+    {
+      question: "回调里读取 settings.timeout 报错「possibly undefined」。下面哪种改法能通过编译？",
+      codeSnippets: {
+        typescript:
+          "const settings = { timeout: 500 as number | undefined };\n\nfunction demo(): void {\n  if (settings.timeout !== undefined) {\n    [1].forEach(() => console.log(settings.timeout.toFixed(0)));\n  }\n}",
+      },
+      options: [
+        {
+          text: "判断之后先把值取到 const 局部变量：const timeout = settings.timeout; 回调里改用 timeout",
+          correct: true,
+          explanation:
+            "属性的收窄不会带进回调（属性随时可能被别的代码改写），const 局部变量则会保留",
+        },
+        {
+          text: "把 settings 的声明从 const 改成 let",
+          correct: false,
+          explanation: "settings 本来就是 const，问题出在被收窄的是它的属性，不是变量本身",
+        },
+        {
+          text: "把箭头函数改成 function 关键字定义的回调",
+          correct: false,
+          explanation: "编译器对两种写法的回调一视同仁",
+        },
+        {
+          text: "把判断改成 if (settings.timeout)",
+          correct: false,
+          explanation: "真值收窄同样是对属性的收窄，照样不会带进回调",
+        },
+      ],
+    },
+    {
+      question:
+        "Money 类的实例经过 JSON.stringify 再 JSON.parse 之后，想让代码可靠地认出「这是 Money」，应该怎么做？",
+      options: [
+        {
+          text: "改用可辨识联合（带 kind 这类标签字段），或者用检查字段的类型谓词",
+          correct: true,
+          explanation:
+            "序列化之后原型链丢失，instanceof Money 的结果是 false；标签字段随数据一起序列化，到哪里都认得出",
+        },
+        {
+          text: "继续用 restored instanceof Money，结果仍然是 true",
+          correct: false,
+          explanation: "JSON.parse 得到的是普通对象，原型链上没有 Money",
+        },
+        {
+          text: "先写 restored as Money，再判断 instanceof",
+          correct: false,
+          explanation: "as 只影响编译期的类型，运行时什么也不做",
+        },
+        {
+          text: '用 typeof restored === "Money"',
+          correct: false,
+          explanation: 'typeof 只返回 "object"、"string" 等固定的几种字符串，不会返回类名',
+        },
+      ],
+    },
+    {
+      question: "这段代码的结果是？",
+      codeSnippets: {
+        typescript:
+          "interface Settings {\n  timeout: number | undefined;\n}\n\nfunction reset(settings: Settings): void {\n  settings.timeout = undefined;\n}\n\nfunction demo(settings: Settings): void {\n  if (settings.timeout !== undefined) {\n    reset(settings);\n    console.log(settings.timeout.toFixed(0));\n  }\n}\n\ndemo({ timeout: 500 });",
+      },
+      options: [
+        {
+          text: "编译通过，运行时抛出 TypeError",
+          correct: true,
+          explanation:
+            "属性的收窄不会被函数调用打断：编译器不知道 reset 改了 timeout，仍然认为它是 number。收窄是编译期的推断，运行时没有任何东西被锁住",
+        },
+        {
+          text: "编译报错：调用 reset 之后 settings.timeout 的收窄失效",
+          correct: false,
+          explanation: "编译器不会因为一次函数调用就丢弃属性的收窄，这正是不安全的地方",
+        },
+        {
+          text: "编译通过，输出 500",
+          correct: false,
+          explanation: "reset 把 timeout 改成了 undefined，在 undefined 上调用 toFixed 会抛错",
+        },
+        {
+          text: "编译通过，输出 undefined",
+          correct: false,
+          explanation: "undefined.toFixed(0) 不是输出，而是抛出 TypeError",
+        },
+      ],
+    },
+    {
+      question: 'Python 的 hasattr(animal, "bark") 与 TypeScript 的 "bark" in pet 相比，哪项正确？',
+      options: [
+        {
+          text: '"bark" in pet 成立后联合类型被收窄；hasattr 之后 mypy 不收窄变量，只是把属性访问当成 Any 放行',
+          correct: true,
+          explanation:
+            "hasattr 之后参数个数传错了 mypy 也不报错；想要「检查器也认」的写法，用 isinstance 或 Protocol",
+        },
+        {
+          text: "两者都会让检查器把变量收窄成具体类型",
+          correct: false,
+          explanation: "mypy 不会根据 hasattr 收窄；变量仍是声明时的类型",
+        },
+        {
+          text: '"bark" in pet 只是运行时检查，不参与类型收窄',
+          correct: false,
+          explanation: "TypeScript 的 in 是编译器认得的判断，成立即收窄",
+        },
+        {
+          text: "hasattr 之后 mypy 会把变量收窄成任意可能的子类",
+          correct: false,
+          explanation: "mypy 不会猜测是哪个子类，变量类型保持不变",
+        },
+      ],
+    },
+    {
+      question:
+        "Python 的 TypeGuard（3.10）与 TypeIs（3.13）的区别，对应 TypeScript 里的哪种情况？",
+      options: [
+        {
+          text: "TypeGuard 只收窄 True 分支；TypeIs 还会在 False 分支排除该类型，行为与 TypeScript 的类型谓词一致",
+          correct: true,
+          explanation:
+            "类型谓词 x is T 同样是 True 分支收窄、False 分支从联合类型里排除 T。三者也都不核对函数体",
+        },
+        {
+          text: "TypeGuard 与 TypeIs 完全等价，只是引入的版本不同",
+          correct: false,
+          explanation: "False 分支的处理不同：TypeGuard 不排除，TypeIs 排除",
+        },
+        {
+          text: "TypeGuard 对应 TypeScript 的断言函数 asserts",
+          correct: false,
+          explanation: "TypeGuard 返回布尔值、不抛错，更接近类型谓词；断言函数不成立时会抛出异常",
+        },
+        {
+          text: "TypeIs 在运行时执行真实的类型检查，类型谓词只是编译期标记",
+          correct: false,
+          explanation: "三者都只是签名上的声明，运行时执行的都是函数体里写的代码",
+        },
       ],
     },
   ],
