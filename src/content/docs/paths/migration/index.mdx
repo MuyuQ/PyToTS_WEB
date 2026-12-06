@@ -23,7 +23,7 @@ import LessonProgressMarkers from "../../../../components/LessonProgressMarkers.
 
 ## 怎么用
 
-1. **按序迁移**：7 节课按"类型系统 → 函数 → 模块 → 异步 → 错误 → 枚举 → 字符串"依赖顺序
+1. **按序迁移**：8 节课按"类型系统 → 函数 → 模块 → 异步 → 错误 → 生成器 → 枚举 → 字符串"依赖顺序
 2. **对比迁移**：每节课含双语对照、迁移陷阱对比、自测清单，学完即测
 3. **手动改写**：每节课把 Python 示例手动改写为 TS，强化迁移肌肉记忆
 4. **对照手册**：卡住时去 [手册](../../handbook/cheat-sheet/) 查语法对照表
@@ -86,7 +86,18 @@ import LessonProgressMarkers from "../../../../components/LessonProgressMarkers.
 
   </Card>
 
-  <Card title="6. 枚举与常量定义" icon="list-format">
+  <Card title="6. 生成器与迭代器" icon="analytics">
+    用 function* 与 yield 迁移 Python 的生成器与惰性序列
+
+    - 迭代协议与 Symbol.iterator
+    - 三个类型参数、yield*、清理时机
+    - 惰性工具函数与异步生成器
+
+    [开始学习 →](generators/)
+
+  </Card>
+
+  <Card title="7. 枚举与常量定义" icon="list-format">
     理解枚举类型和常量定义方式
 
     - Python Enum vs TypeScript enum
@@ -97,7 +108,7 @@ import LessonProgressMarkers from "../../../../components/LessonProgressMarkers.
 
   </Card>
 
-  <Card title="7. 字符串与正则处理" icon="magnifier">
+  <Card title="8. 字符串与正则处理" icon="magnifier">
     掌握字符串操作和正则表达式差异
 
     - f-string vs 模板字符串
@@ -116,6 +127,7 @@ import LessonProgressMarkers from "../../../../components/LessonProgressMarkers.
 - ✓ 用 ESM 组织模块、配置 tsconfig、管理 npm 依赖
 - ✓ 用 Promise/async-await 替代 asyncio，掌握并发与错误传播
 - ✓ 用 try/catch、Error 子类、可选链/空值合并做健壮错误处理
+- ✓ 用 function\*、Symbol.iterator 迁移生成器与惰性序列
 - ✓ 在 TS 中用 enum/const/Union 替代 Python Enum/常量
 - ✓ 用模板字符串、字符串方法、RegExp 做字符串处理
 
@@ -123,7 +135,7 @@ import LessonProgressMarkers from "../../../../components/LessonProgressMarkers.
 
 - **去自测**：完成[练习与自测](../../practice/)中的迁移部分
 - **去刷题**：去[算法题库](../../algorithms/)按难度/标签筛选（如 `dynamic-programming`、`two-pointers`、`graph`）
-- **进进阶**：完成 7 节后进入[进阶路径](../advanced/)补泛型/装饰器/设计模式/Node.js
+- **进进阶**：完成 8 节后进入[进阶路径](../advanced/)补泛型/装饰器/设计模式/Node.js
 
 :::tip
 迁移的关键是"对比肌肉记忆"：每节课把 Python 示例手动改写成 TS，强迫大脑建立新映射，别只看不写。

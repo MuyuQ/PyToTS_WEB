@@ -42,7 +42,7 @@ export const TRACKS: Record<TrackId, TrackMeta> = {
     id: "migration",
     label: "迁移",
     summary: "Python 心智模型映射到 TypeScript",
-    pitch: "类型系统、异步、错误处理、模块与正则，专治「Python 里我明明会写」。",
+    pitch: "类型系统、异步、错误处理、生成器、模块与正则，专治「Python 里我明明会写」。",
   },
   advanced: {
     id: "advanced",
@@ -65,7 +65,16 @@ export const CURRICULUM: Record<TrackId, readonly string[]> = {
     "data-structures",
     "classes-objects",
   ],
-  migration: ["types", "functions", "modules", "async", "error-handling", "enums", "strings-regex"],
+  migration: [
+    "types",
+    "functions",
+    "modules",
+    "async",
+    "error-handling",
+    "generators",
+    "enums",
+    "strings-regex",
+  ],
   advanced: [
     "generics",
     "type-guards",

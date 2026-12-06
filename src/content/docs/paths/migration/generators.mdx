@@ -1,0 +1,1186 @@
+---
+title: 生成器与迭代器
+kind: lesson
+level: migration
+topic: generators
+description: 用 function* 与 yield 迁移 Python 的生成器，讲清迭代协议、惰性求值、三个类型参数与清理时机
+difficulty: medium
+prerequisites: ["functions", "async", "error-handling"]
+python_tags: ["yield", "generator", "Iterator", "itertools"]
+ts_tags: ["generator", "yield", "Symbol.iterator", "Iterable", "AsyncGenerator"]
+sidebar:
+  order: 6
+---
+
+import CodeCompare from "../../../../components/CodeCompare.astro";
+
+## 场景与问题
+
+Python 里需要「一个无穷序列」时，生成器是现成的工具：
+
+```python
+from collections.abc import Generator
+import itertools
+
+
+def squares() -> Generator[int, None, None]:
+    n = 1
+    while True:
+        yield n * n
+        n += 1
+
+
+print(list(itertools.islice(squares(), 5)))  # [1, 4, 9, 16, 25]
+```
+
+照字面翻译成 TypeScript，很容易写成这样：
+
+```typescript
+const squares = Array.from({ length: 1_000_000 }, (_, n) => (n + 1) ** 2); // 立刻算出一百万个
+console.log(squares.slice(0, 5)); // [ 1, 4, 9, 16, 25 ]
+```
+
+需要的是前 5 个，却先算了一百万个；而且「无穷」根本表达不出来。TypeScript 有同样的工具，只是语法不同：
+
+```typescript
+function* squares(): Generator<number, never, unknown> {
+  let n = 1;
+  while (true) {
+    yield n * n;
+    n += 1;
+  }
+}
+
+const firstFive: number[] = [];
+for (const value of squares()) {
+  firstFive.push(value);
+  if (firstFive.length === 5) break;
+}
+console.log(firstFive); // [ 1, 4, 9, 16, 25 ]
+```
+
+这一课讲三件事：生成器怎么写、底下的迭代协议是什么、以及从 Python 迁移过来时行为不一致的地方。
+
+:::note[示例里的 `@ts-expect-error`]
+故意写错的行上方会有 `// @ts-expect-error`。它告诉编译器「下一行是有意写错的」，示例因此可以原样粘贴；而一旦那一行不再报错，这条注释自己反而会报错——示例不会悄悄过期。
+:::
+
+## 核心概念：惰性求值与迭代协议
+
+**生成器函数**是带 `yield` 的函数。调用它不会执行函数体，而是返回一个**生成器对象**。每次向这个对象要下一个值，函数体才执行到下一个 `yield`，然后暂停。这种「用到才算」的方式叫**惰性求值**。
+
+生成器对象是一种**迭代器**：一个带 `next()` 方法的对象，每次调用给出一个值，并说明序列是否结束。**可迭代对象**是能交出迭代器的东西——数组、字符串、`Map`、`Set`，以及任何实现了迭代协议的对象。`for...of` 只认可迭代对象。
+
+| 概念             | Python                   | TypeScript                          |
+| ---------------- | ------------------------ | ----------------------------------- |
+| 生成器函数       | `def f(): yield x`       | `function* f() { yield x; }`        |
+| 取下一个值       | `next(gen)` 得到值       | `gen.next()` 得到 `{ value, done }` |
+| 结束信号         | 抛出 `StopIteration`     | `done: true`                        |
+| 委托另一个生成器 | `yield from other()`     | `yield* other()`                    |
+| 向生成器传值     | `gen.send(value)`        | `gen.next(value)`                   |
+| 向生成器抛错     | `gen.throw(exc)`         | `gen.throw(error)`                  |
+| 提前结束         | `gen.close()`            | `gen.return(value)`                 |
+| 自定义可迭代对象 | `__iter__`、`__next__`   | `[Symbol.iterator]()`               |
+| 生成器表达式     | `(x * x for x in items)` | 没有，改写成生成器函数              |
+| 工具库           | `itertools`              | 没有，自己写                        |
+| 异步生成器       | `async def` 加 `yield`   | `async function*`                   |
+
+## Python 回顾
+
+### 1. 生成器函数：执行到 yield 暂停
+
+```python
+from collections.abc import Generator
+
+
+def countdown(n: int) -> Generator[int, None, None]:
+    print("启动")
+    while n > 0:
+        yield n
+        n -= 1
+
+
+gen = countdown(2)
+print("已创建")
+print(next(gen))
+print(next(gen))
+try:
+    next(gen)
+except StopIteration:
+    print("结束")
+```
+
+```text
+已创建
+启动
+2
+1
+结束
+```
+
+三个细节：「已创建」先于「启动」打印，说明调用函数时函数体没有执行；每次 `next()` 推进到下一个 `yield`；值取完之后再调用 `next()`，抛出 `StopIteration`。
+
+### 2. 生成器对象只能遍历一次
+
+```python
+from collections.abc import Generator
+
+
+def one_two_three() -> Generator[int, None, None]:
+    yield 1
+    yield 2
+    yield 3
+
+
+gen = one_two_three()
+print(list(gen), list(gen))  # [1, 2, 3] []
+```
+
+生成器记住「走到哪了」。走到底之后不会回到开头，第二次遍历得到空列表。
+
+### 3. yield from、生成器表达式与 itertools
+
+```python
+from collections.abc import Generator, Iterable
+import itertools
+
+
+def inner() -> Generator[str, None, str]:
+    yield "a"
+    return "inner done"
+
+
+def outer() -> Generator[str, None, None]:
+    result = yield from inner()  # 值是被委托生成器的返回值
+    yield result
+
+
+print(list(outer()))  # ['a', 'inner done']
+
+numbers: Iterable[int] = (n * n for n in range(10))  # 生成器表达式
+print(list(itertools.islice(numbers, 3)))  # [0, 1, 4]
+print(list(itertools.islice(itertools.count(10, 5), 3)))  # [10, 15, 20]
+```
+
+生成器表达式让「惰性序列」像列表推导式一样好写，`itertools` 提供了取前几项、按条件截断、拼接等现成工具。这两样是 Python 里生成器好用的原因。
+
+### 4. 迭代协议：`__iter__` 与 `__next__`
+
+不写生成器也能造出迭代器，只要实现两个方法：
+
+```python
+from collections.abc import Iterator
+
+
+class Countdown:
+    def __init__(self, start: int) -> None:
+        self.current = start
+
+    def __iter__(self) -> Countdown:
+        return self
+
+    def __next__(self) -> int:
+        if self.current <= 0:
+            raise StopIteration
+        value = self.current
+        self.current -= 1
+        return value
+
+
+print(list(Countdown(3)))  # [3, 2, 1]
+```
+
+`__iter__` 交出迭代器，`__next__` 交出下一个值，没值了就抛 `StopIteration`。生成器只是把这套协议自动实现了。
+
+## TypeScript 等价写法
+
+### 1. `function*` 与 `yield`
+
+生成器函数在 `function` 后面加一个星号，调用它得到生成器对象，`for...of` 负责驱动：
+
+<CodeCompare
+  py={`def countdown(n):
+    while n > 0:
+        yield n
+        n -= 1
+for value in countdown(3):
+    print(value)`}
+  ts={`function* countdown(n: number) {
+  while (n > 0) {
+    yield n;
+    n -= 1;
+  }
+}
+for (const value of countdown(3)) {
+  console.log(value);
+}`}
+  caption="输出都是 3、2、1：函数名之后的星号是唯一的语法差别"
+/>
+
+### 2. 手动驱动：next()、value 与 done
+
+`for...of` 在背后做的事，可以自己写出来：
+
+```typescript
+function* countdown(n: number): Generator<number, void, unknown> {
+  while (n > 0) {
+    yield n;
+    n -= 1;
+  }
+}
+
+const gen = countdown(2);
+
+console.log(gen.next()); // { value: 2, done: false }
+console.log(gen.next()); // { value: 1, done: false }
+console.log(gen.next()); // { value: undefined, done: true }
+```
+
+Python 的 `next()` 直接返回值，结束时抛 `StopIteration`；JavaScript 的 `next()` 每次都返回一个对象，`value` 是这次的值，`done` 说明是否结束。结束时不是异常，只是 `done` 变成 `true`。
+
+### 3. 返回值与三个类型参数
+
+生成器可以 `return`。这个返回值不会出现在 `for...of` 里，只能从最后一次 `next()` 的结果里读到：
+
+```typescript
+function* withTotal(): Generator<number, string, unknown> {
+  yield 1;
+  yield 2;
+  return "total: 3";
+}
+
+const gen = withTotal();
+const first = gen.next();
+const last = gen.next();
+const end = gen.next();
+
+console.log(first.value, last.value); // 1 2
+if (end.done) {
+  console.log(end.value); // total: 3
+}
+
+console.log([...withTotal()]); // [ 1, 2 ]：for...of 与展开都取不到返回值
+```
+
+返回类型 `Generator<number, string, unknown>` 的三个类型参数依次是：
+
+1. `yield` 产出的值的类型；
+2. `return` 返回的值的类型，没有返回值就写 `void`，永远不会结束写 `never`；
+3. 调用 `next(value)` 时传进去的值的类型，不传值就写 `unknown`。
+
+Python 的注解 `Generator[int, str, None]` 也有三个参数，但顺序是「产出、传入、返回」——第二个是 `send()` 的类型，第三个才是返回值。两边的后两个位置正好对调，见下文陷阱第 2 条。
+
+### 4. `yield*` 委托
+
+```typescript
+function* inner(): Generator<string, string, unknown> {
+  yield "a";
+  return "inner done";
+}
+
+function* outer(): Generator<string, void, unknown> {
+  const result = yield* inner(); // 值是被委托生成器的返回值
+  yield result;
+}
+
+console.log([...outer()]); // [ 'a', 'inner done' ]
+```
+
+`yield*` 把「驱动另一个生成器」这件事代理出去：外层的 `next()` 直接交给内层处理，内层结束后，`yield*` 表达式的值就是内层的返回值。它与 Python 的 `yield from` 行为一致，连「拿返回值」的写法都一样。
+
+### 5. 双向通信：next(value) 与 throw()
+
+生成器不仅能交出值，还能接收值。`next(value)` 的参数会成为生成器内部**当前停住的 `yield` 表达式**的值：
+
+```typescript
+function* echo(): Generator<string, void, string> {
+  const first = yield "ready";
+  const second = yield first;
+  yield second;
+}
+
+const gen = echo();
+
+console.log(gen.next("ignored").value); // ready：第一次的参数被丢弃
+console.log(gen.next("one").value); // one
+console.log(gen.next("two").value); // two
+```
+
+注意两点：第一次调用 `next()` 时生成器还没执行到任何 `yield`，参数无处可去，会被丢弃（Python 的做法是直接抛 `TypeError`）；第三个类型参数写成了 `string`，所以 `yield` 表达式的类型是 `string`，可以直接赋给变量。
+
+还可以从外面往生成器里抛错，错误在生成器停住的那一行抛出：
+
+```typescript
+function* resilient(): Generator<string, void, unknown> {
+  try {
+    yield "before";
+    yield "unreached";
+  } catch (error) {
+    yield `caught ${error instanceof Error ? error.message : String(error)}`;
+  }
+}
+
+const gen = resilient();
+gen.next();
+console.log(gen.throw(new Error("boom")).value); // caught boom
+```
+
+这对应 Python 的 `gen.throw(ValueError("boom"))`。日常业务代码很少用到，但它是一些控制流库（例如 Redux Saga）的基础。
+
+### 6. 提前退出与清理：finally 一定会执行
+
+`for...of` 循环中途 `break`、`return` 或者抛错时，JavaScript 会调用生成器的 `return()`，让生成器从暂停的地方继续执行 `finally`：
+
+```typescript
+function* withCleanup(): Generator<number, string, unknown> {
+  try {
+    yield 1;
+    yield 2;
+  } finally {
+    console.log("cleanup");
+  }
+  return "finished";
+}
+
+for (const value of withCleanup()) {
+  if (value === 2) break;
+}
+console.log("---");
+console.log([...withCleanup()]);
+```
+
+```text
+cleanup
+---
+cleanup
+[ 1, 2 ]
+```
+
+所以生成器里的 `finally` 是可靠的清理位置：不管消费者是走完、提前退出，还是出了错，它都会执行。Python 里对应的是 `close()` 与 `GeneratorExit`，`finally` 同样会执行。
+
+### 7. 自定义可迭代对象：`Symbol.iterator`
+
+迭代协议在 JavaScript 里是「一个名为 `Symbol.iterator` 的方法，调用后返回迭代器」。不借助生成器，手写的版本是这样的：
+
+```typescript
+class Countdown {
+  private current: number;
+
+  constructor(start: number) {
+    this.current = start;
+  }
+
+  [Symbol.iterator](): Iterator<number> {
+    return {
+      next: (): IteratorResult<number> => {
+        if (this.current <= 0) {
+          return { value: undefined, done: true };
+        }
+        this.current -= 1;
+        return { value: this.current + 1, done: false };
+      },
+    };
+  }
+}
+
+console.log([...new Countdown(3)]); // [ 3, 2, 1 ]
+```
+
+用生成器方法可以把 `next()` 那一层整个省掉：
+
+```typescript
+class Range {
+  constructor(
+    private readonly start: number,
+    private readonly end: number
+  ) {}
+
+  *[Symbol.iterator](): Generator<number, void, unknown> {
+    for (let i = this.start; i < this.end; i += 1) {
+      yield i;
+    }
+  }
+}
+
+const range = new Range(1, 4);
+
+console.log([...range], [...range]); // [ 1, 2, 3 ] [ 1, 2, 3 ]
+```
+
+第二种写法里的 `[Symbol.iterator]()` 是**生成器方法**：每次调用都返回一个新的生成器对象。所以 `Range` 可以反复遍历——这与「生成器对象只能遍历一次」并不矛盾，一次性的是生成器对象，不是生成器函数。
+
+### 8. 自己写工具函数：没有 itertools
+
+JavaScript 没有 `itertools`，也没有生成器表达式，常用的工具要自己写。写法都是「接收可迭代对象，返回生成器」：
+
+```typescript
+function* naturals(): Generator<number, never, unknown> {
+  let n = 1;
+  while (true) {
+    yield n;
+    n += 1;
+  }
+}
+
+function* take<T>(source: Iterable<T>, count: number): Generator<T, void, unknown> {
+  let left = count;
+  for (const value of source) {
+    yield value;
+    left -= 1;
+    if (left === 0) return; // 取够就停，不再向源头要下一个值
+  }
+}
+
+function* map<T, R>(source: Iterable<T>, transform: (item: T) => R): Generator<R, void, unknown> {
+  for (const item of source) {
+    yield transform(item);
+  }
+}
+
+function* filter<T>(source: Iterable<T>, keep: (item: T) => boolean): Generator<T, void, unknown> {
+  for (const item of source) {
+    if (keep(item)) yield item;
+  }
+}
+```
+
+把它们串起来，每一步都是惰性的，只有最终消费时才真正计算：
+
+```typescript
+function* naturals(): Generator<number, never, unknown> {
+  let n = 1;
+  while (true) {
+    yield n;
+    n += 1;
+  }
+}
+
+function* take<T>(source: Iterable<T>, count: number): Generator<T, void, unknown> {
+  let left = count;
+  for (const value of source) {
+    yield value;
+    left -= 1;
+    if (left === 0) return;
+  }
+}
+
+function* map<T, R>(source: Iterable<T>, transform: (item: T) => R): Generator<R, void, unknown> {
+  for (const item of source) {
+    yield transform(item);
+  }
+}
+
+function* filter<T>(source: Iterable<T>, keep: (item: T) => boolean): Generator<T, void, unknown> {
+  for (const item of source) {
+    if (keep(item)) yield item;
+  }
+}
+
+let produced = 0;
+function* traced(): Generator<number, void, unknown> {
+  for (const n of naturals()) {
+    produced += 1;
+    yield n;
+  }
+}
+
+const evens = filter(traced(), (n) => n % 2 === 0);
+const tens = map(evens, (n) => n * 10);
+const result = [...take(tens, 3)];
+
+console.log(result, produced); // [ 20, 40, 60 ] 6
+```
+
+要前 3 个偶数的十倍，源头只生产了 6 个数——取够之后链条立刻停下。Python 的对应写法是生成器表达式加 `islice`，`produced` 同样是 6。
+
+### 9. 哪些东西可以被迭代
+
+数组、字符串、`Map`、`Set`、生成器对象都是可迭代对象。展开运算符、数组解构、`Array.from` 消费的都是迭代协议，所以都能直接用在生成器上：
+
+```typescript
+function* oneTwoThree(): Generator<number, void, unknown> {
+  yield 1;
+  yield 2;
+  yield 3;
+}
+
+const [head, ...tail] = oneTwoThree();
+const doubled = Array.from(oneTwoThree(), (n) => n * 2);
+
+const scores = new Map([
+  ["alice", 90],
+  ["bob", 85],
+]);
+
+console.log(head, tail, doubled); // 1 [ 2, 3 ] [ 2, 4, 6 ]
+console.log([..."abc"], [...scores.keys()], [...scores]); // [ 'a', 'b', 'c' ] [ 'alice', 'bob' ] [ [ 'alice', 90 ], [ 'bob', 85 ] ]
+```
+
+函数的参数类型写成 `Iterable<T>`，就能同时接收数组与生成器：
+
+```typescript
+function sum(values: Iterable<number>): number {
+  let total = 0;
+  for (const value of values) {
+    total += value;
+  }
+  return total;
+}
+
+function* oneTwoThree(): Generator<number, void, unknown> {
+  yield 1;
+  yield 2;
+  yield 3;
+}
+
+console.log(sum([1, 2, 3]), sum(oneTwoThree())); // 6 6
+```
+
+这是 Python 里 `Iterable[int]` 的对应写法，也是迁移 Python 代码时最该养成的习惯：**函数只承诺「能迭代」，不要求数组**。
+
+### 10. 异步生成器：`for await...of`
+
+数据要分批异步获取时（翻页、逐块读取），异步生成器把「怎么取下一批」封装起来，调用方用一个循环消费：
+
+```typescript
+async function* pages(total: number): AsyncGenerator<string, void, unknown> {
+  for (let page = 1; page <= total; page += 1) {
+    yield `page ${page}`;
+  }
+}
+
+async function collect(): Promise<string[]> {
+  const out: string[] = [];
+  for await (const page of pages(3)) {
+    out.push(page);
+  }
+  return out;
+}
+
+collect().then((out) => console.log(out)); // [ 'page 1', 'page 2', 'page 3' ]
+```
+
+Python 的写法是 `async def` 里 `yield`，用 `async for` 消费，结构一一对应。异步生成器的 `next()` 返回的是 Promise，手动驱动时要写 `await gen.next()`，所以只能在 `async` 函数里使用。
+
+## 差异与常见陷阱
+
+### 1. 结束的信号不同：done 与 StopIteration
+
+Python 用异常表示结束，还能给 `next()` 一个默认值：
+
+```python
+from collections.abc import Generator
+
+
+def one_two() -> Generator[int, None, None]:
+    yield 1
+    yield 2
+
+
+gen = one_two()
+print(next(gen, 0), next(gen, 0), next(gen, 0))  # 1 2 0
+```
+
+JavaScript 没有 `StopIteration`，也没有带默认值的 `next()`。需要同样的便利时，自己写一个小函数：
+
+```typescript
+function* oneTwo(): Generator<number, void, unknown> {
+  yield 1;
+  yield 2;
+}
+
+function nextOr<T>(gen: Iterator<T, void>, fallback: T): T {
+  const result = gen.next();
+  return result.done ? fallback : result.value;
+}
+
+const gen = oneTwo();
+console.log(nextOr(gen, 0), nextOr(gen, 0), nextOr(gen, 0)); // 1 2 0
+```
+
+照搬 `try` / `except StopIteration` 的写法在 TypeScript 里没有意义：结束只是一个 `done: true`。
+
+### 2. 三个类型参数的顺序不同
+
+Python 的 `Generator[YieldType, SendType, ReturnType]` 是「产出、传入、返回」；TypeScript 的 `Generator<Yield, Return, Next>` 是「产出、返回、传入」。后两个位置正好对调，照搬过来编译器会报错：
+
+```typescript expect-error
+// 照 Python 的 Generator[str, str, None] 把顺序搬过来
+function* echo(): Generator<string, string, unknown> {
+  // 第二个参数是 return 的类型，这个函数却没有返回值
+  const first = yield "ready";
+  // 第三个参数是 next(value) 的类型，yield 表达式因此成了 unknown
+  const second: string = first;
+  yield second;
+}
+```
+
+正确的写法是 `Generator<string, void, string>`。记住顺序的办法：TypeScript 的三个参数对应「`yield` 后面、`return` 后面、`next()` 括号里」——与代码里从上到下出现的次序一致。
+
+### 3. 数组方法链是急切的
+
+Python 的生成器表达式可以串成惰性的链条；JavaScript 的数组方法链每一步都会遍历完整个数组：
+
+```typescript
+const rows = [
+  { id: 1, active: true },
+  { id: 2, active: false },
+  { id: 3, active: true },
+];
+
+let scanned = 0;
+const activeIds = rows
+  .filter((row) => {
+    scanned += 1;
+    return row.active;
+  })
+  .map((row) => row.id);
+
+console.log(activeIds, scanned); // [ 1, 3 ] 3
+```
+
+数据不大时，数组方法更直观，也是惯用写法；把生成器表达式翻译成 `filter().map()` 没有问题。只有两种情况需要换成生成器：序列是无穷的，或者每一步的计算量很大、而最后只需要前面几项。
+
+### 4. 第一次 next() 的参数会被丢弃
+
+```typescript
+function* echo(): Generator<string, void, string> {
+  const received = yield "ready";
+  yield received ?? "nothing";
+}
+
+const gen = echo();
+console.log(gen.next("first").value, gen.next("second").value); // ready second：first 没有出现
+```
+
+第一次调用时生成器还没执行到 `yield`，参数无处可去，悄悄丢掉。Python 对应的操作是 `gen.send(value)`，它会直接抛 `TypeError`，不会静默忽略。需要先「启动」生成器时，第一次调用不要传参数。
+
+### 5. 生成器对象只能遍历一次
+
+把生成器对象交给两个消费者，第二个拿到的是空的：
+
+```typescript
+function* oneTwoThree(): Generator<number, void, unknown> {
+  yield 1;
+  yield 2;
+  yield 3;
+}
+
+function sum(values: Iterable<number>): number {
+  let total = 0;
+  for (const value of values) {
+    total += value;
+  }
+  return total;
+}
+
+const numbers = oneTwoThree();
+console.log(sum(numbers), sum(numbers)); // 6 0
+```
+
+三种修法：传「生成器函数」而不是生成器对象（`sum(oneTwoThree)` 调用两次）；先用 `[...numbers]` 存成数组；或者把数据做成实现了 `[Symbol.iterator]()` 的可迭代对象，每次遍历都返回新的生成器。Python 里 `sum(gen)` 两次的结果完全一样，只是 Python 开发者很少这样用。
+
+### 6. 调用生成器函数不会执行函数体
+
+```typescript
+function* loadUser(id: number): Generator<void, void, unknown> {
+  console.log(`loading ${id}`);
+  yield;
+}
+
+loadUser(1); // 什么也不会发生
+console.log("after call");
+[...loadUser(1)]; // 这时才会执行
+```
+
+```text
+after call
+loading 1
+```
+
+函数体里的日志、请求、副作用都要等到第一次 `next()`（也就是 `for...of` 开始迭代）时才发生。调用了生成器函数却忘记迭代，是最常见的一类「什么都没发生」。
+
+### 7. 展开运算符会耗尽整个生成器
+
+`[...gen]`、`Array.from(gen)`、解构都会把生成器走到底。对无穷生成器这么做，程序会卡住直到内存耗尽：
+
+```typescript
+function* naturals(): Generator<number, never, unknown> {
+  let n = 1;
+  while (true) {
+    yield n;
+    n += 1;
+  }
+}
+
+// [...naturals()] 会耗尽内存，不要这样写
+console.log(naturals().next().value); // 1：只取一个值
+```
+
+Python 里 `list(itertools.count())` 有同样的问题。无穷序列只取前几项，用循环加 `break`，或者用 `take` 这样的工具函数。
+
+## 优势对比
+
+| 关注点           | Python                        | TypeScript                    |
+| ---------------- | ----------------------------- | ----------------------------- |
+| 生成器语法       | `def` 加 `yield`              | `function*` 加 `yield`        |
+| 结束信号         | 抛 `StopIteration`            | `done: true`                  |
+| 手动取下一个值   | `next(gen)`，可带默认值       | `gen.next()`，返回对象        |
+| 向生成器传值     | `send()`                      | `next(value)`                 |
+| 生成器表达式     | 有                            | 没有，写生成器函数            |
+| 现成工具库       | `itertools`                   | 没有，自己写                  |
+| 自定义可迭代对象 | `__iter__`、`__next__`        | `[Symbol.iterator]()`         |
+| 类型注解         | `Generator[产出, 传入, 返回]` | `Generator<产出, 返回, 传入>` |
+| 数组方法链       | 生成器表达式是惰性的          | `map`、`filter` 是急切的      |
+| 清理时机         | `close()` 时执行 `finally`    | `return()` 时执行 `finally`   |
+| 异步生成器       | `async def` 加 `yield`        | `async function*`             |
+
+## 试试看
+
+### 预测输出：执行顺序
+
+下面代码会按什么顺序输出？先在心里走一遍，再看答案。
+
+```typescript
+function* g(): Generator<number, string, unknown> {
+  console.log("start");
+  yield 1;
+  console.log("middle");
+  yield 2;
+  console.log("end");
+  return "result";
+}
+
+const gen = g();
+console.log("created");
+console.log(gen.next());
+console.log(gen.next());
+console.log(gen.next());
+```
+
+<details>
+<summary>点击查看答案</summary>
+
+```text
+created
+start
+{ value: 1, done: false }
+middle
+{ value: 2, done: false }
+end
+{ value: 'result', done: true }
+```
+
+「created」先于「start」——创建生成器对象时不执行函数体。每次 `next()` 让函数体执行到下一个 `yield`，`console.log` 在暂停之前执行。最后一次 `next()` 让函数体从第二个 `yield` 跑到 `return`，所以「end」先打印，`done` 才变成 `true`。
+
+</details>
+
+### 预测输出：返回值去了哪里
+
+下面代码会输出什么？
+
+```typescript
+function* withTotal(): Generator<number, string, unknown> {
+  yield 1;
+  yield 2;
+  return "total: 3";
+}
+
+console.log([...withTotal()]);
+```
+
+<details>
+<summary>点击查看答案</summary>
+
+输出：`[ 1, 2 ]`。
+
+`for...of` 与展开运算符只消费 `yield` 出来的值，遇到 `done: true` 就停，不会去取 `value` 里的返回值。要拿到 `total: 3`，只能手动调用 `next()` 直到 `done` 为 `true`。
+
+**Python 里会怎样、为什么会想错**：Python 的 `list(with_total())` 同样得到 `[1, 2]`，两边规则一致。容易想错的地方是以为 `return` 的值会被当成最后一个元素——在两门语言里它都不会。
+
+</details>
+
+### 找错误：两处
+
+下面代码有**两处**类型错误，能都找出来吗？
+
+```typescript expect-error
+function* oneTwoThree(): Generator<number, string, string> {
+  yield 1;
+  yield 2;
+  yield 3;
+}
+
+for (const value of oneTwoThree) {
+  console.log(value);
+}
+```
+
+<details>
+<summary>点击查看答案</summary>
+
+1. `Generator<number, string, string>`——第二个类型参数是返回值的类型，这个函数没有 `return`。没有返回值应该写 `void`：`Generator<number, void, unknown>`。
+2. `for (const value of oneTwoThree)`——`oneTwoThree` 是函数，不是可迭代对象。要遍历的是调用它的结果：`for (const value of oneTwoThree())`。
+
+</details>
+
+### 预测输出：遍历两次
+
+下面代码会输出什么？
+
+```typescript
+function* oneTwoThree(): Generator<number, void, unknown> {
+  yield 1;
+  yield 2;
+  yield 3;
+}
+
+function first(values: Iterable<number>): number | undefined {
+  for (const value of values) {
+    return value;
+  }
+  return undefined;
+}
+
+const numbers = oneTwoThree();
+console.log(first(numbers), first(numbers));
+```
+
+<details>
+<summary>点击查看答案</summary>
+
+输出：`1 undefined`。
+
+第一次 `first()` 取走了 1 就 `return`。循环提前退出时，`for...of` 会调用生成器的 `return()`，生成器随即结束。第二次再遍历，生成器已经走完，什么也取不到。
+
+如果 `for...of` 的循环体里用 `break` 或 `return` 提前离开，被遍历的生成器会立刻关闭——再次遍历不会从暂停处继续。
+
+</details>
+
+## 练习
+
+### 练习 1：清洗日志行
+
+将以下 Python 代码转换为 TypeScript：
+
+```python
+from collections.abc import Iterator
+
+LINES = ["  # comment", "name = Ada", "", "  age = 36  "]
+
+
+def clean(lines: list[str]) -> Iterator[str]:
+    for line in lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
+            yield stripped
+
+
+print(list(clean(LINES)))  # ['name = Ada', 'age = 36']
+```
+
+<details>
+<summary>答案</summary>
+
+```typescript
+const LINES = ["  # comment", "name = Ada", "", "  age = 36  "];
+
+function* clean(lines: Iterable<string>): Generator<string, void, unknown> {
+  for (const line of lines) {
+    const stripped = line.trim();
+    if (stripped !== "" && !stripped.startsWith("#")) {
+      yield stripped;
+    }
+  }
+}
+
+console.log([...clean(LINES)]); // [ 'name = Ada', 'age = 36' ]
+```
+
+**为什么这么写**：
+
+- `def` 加 `yield` 变成 `function*` 加 `yield`；返回类型 `Iterator[str]` 对应 `Generator<string, void, unknown>`。
+- Python 的 `if stripped` 依赖「空字符串是假值」，这里写成明确的 `stripped !== ""`。
+- 参数类型用 `Iterable<string>` 而不是 `string[]`：这样既能传数组，也能传另一个生成器。
+
+</details>
+
+### 练习 2：分页读取
+
+下面的 Python 代码用异步生成器把「逐页请求、逐项产出」封装起来。改写成 TypeScript：
+
+```python
+import asyncio
+from collections.abc import AsyncGenerator
+
+PAGE_SIZE = 2
+ITEMS = ["a", "b", "c", "d", "e"]
+
+
+async def fetch_page(page: int) -> list[str]:
+    await asyncio.sleep(0)
+    return ITEMS[page * PAGE_SIZE : (page + 1) * PAGE_SIZE]
+
+
+async def all_items() -> AsyncGenerator[str, None]:
+    page = 0
+    while True:
+        items = await fetch_page(page)
+        if not items:
+            return
+        for item in items:
+            yield item
+        page += 1
+
+
+async def main() -> None:
+    async for item in all_items():
+        print(item)
+
+
+asyncio.run(main())
+```
+
+<details>
+<summary>答案</summary>
+
+```typescript
+const PAGE_SIZE = 2;
+const ITEMS = ["a", "b", "c", "d", "e"];
+
+async function fetchPage(page: number): Promise<string[]> {
+  return ITEMS.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+}
+
+async function* allItems(): AsyncGenerator<string, void, unknown> {
+  let page = 0;
+  while (true) {
+    const items = await fetchPage(page);
+    if (items.length === 0) return;
+    for (const item of items) {
+      yield item;
+    }
+    page += 1;
+  }
+}
+
+async function main(): Promise<void> {
+  for await (const item of allItems()) {
+    console.log(item);
+  }
+}
+
+main();
+```
+
+```text
+a
+b
+c
+d
+e
+```
+
+**为什么这么写**：
+
+- `async def` 里带 `yield`，对应 `async function*`；`async for` 对应 `for await...of`。
+- 返回类型 `AsyncGenerator[str, None]` 对应 `AsyncGenerator<string, void, unknown>`。
+- 调用方不需要知道分页细节，只看到一个可以逐项消费的序列。每请求一页才处理一页，不必把所有数据一次性读进内存。
+
+</details>
+
+### 练习 3：把迭代协议翻译过来
+
+下面的 Python 类不用生成器，手工实现了迭代协议。先用「手写 `next()` 对象」的方式翻译，再用生成器方法重写一遍：
+
+```python
+from collections.abc import Iterator
+
+
+class Countdown:
+    def __init__(self, start: int) -> None:
+        self.current = start
+
+    def __iter__(self) -> Countdown:
+        return self
+
+    def __next__(self) -> int:
+        if self.current <= 0:
+            raise StopIteration
+        value = self.current
+        self.current -= 1
+        return value
+
+
+print(list(Countdown(3)))  # [3, 2, 1]
+```
+
+<details>
+<summary>答案</summary>
+
+手写迭代器：
+
+```typescript
+class Countdown {
+  private current: number;
+
+  constructor(start: number) {
+    this.current = start;
+  }
+
+  [Symbol.iterator](): Iterator<number> {
+    return {
+      next: (): IteratorResult<number> => {
+        if (this.current <= 0) {
+          return { value: undefined, done: true };
+        }
+        this.current -= 1;
+        return { value: this.current + 1, done: false };
+      },
+    };
+  }
+}
+
+console.log([...new Countdown(3)]); // [ 3, 2, 1 ]
+```
+
+生成器方法：
+
+```typescript
+class Countdown {
+  private current: number;
+
+  constructor(start: number) {
+    this.current = start;
+  }
+
+  *[Symbol.iterator](): Generator<number, void, unknown> {
+    while (this.current > 0) {
+      yield this.current;
+      this.current -= 1;
+    }
+  }
+}
+
+console.log([...new Countdown(3)]); // [ 3, 2, 1 ]
+```
+
+**为什么这么写**：
+
+- `__iter__` 对应 `[Symbol.iterator]()`，`__next__` 对应它返回的对象上的 `next()`。
+- `raise StopIteration` 对应返回 `{ value: undefined, done: true }`。
+- 第二种写法把「造一个迭代器」交给生成器，代码短了一半，也不容易写错。
+
+</details>
+
+## 自测清单
+
+- 能把 Python 的生成器函数翻译成 `function*`，并用 `for...of` 消费
+- 能说明 `next()` 返回的 `{ value, done }` 与 Python `next()`、`StopIteration` 的对应关系
+- 能写出 `Generator<Yield, Return, Next>` 的三个类型参数，并说出它与 Python 注解顺序的差别
+- 能用 `yield*` 委托另一个生成器，并拿到它的返回值
+- 能解释 `finally` 在生成器里为什么可靠，以及 `break` 时发生了什么
+- 能用 `[Symbol.iterator]()` 让一个类可迭代，并说明它与生成器对象的关系
+- 能自己写出 `take`、`map`、`filter` 这样的惰性工具函数
+- 能说出数组方法链与生成器链在求值时机上的差别，以及各自适用的场合
+- 能用 `async function*` 与 `for await...of` 做分页读取
+
+## 面试追问
+
+### 问题 1：生成器和普通函数有什么区别？
+
+```typescript
+function* naturals(): Generator<number, never, unknown> {
+  let n = 1;
+  while (true) {
+    yield n;
+    n += 1;
+  }
+}
+
+let produced = 0;
+const gen = naturals();
+while (produced < 3) {
+  gen.next();
+  produced += 1;
+}
+console.log(gen.next().value, produced); // 4 3
+```
+
+三点区别。其一，调用生成器函数不执行函数体，只返回生成器对象。其二，函数体可以暂停在 `yield` 处并保留所有局部变量，下次从暂停处继续。其三，生成器可以永不结束——上面的函数永远不会 `return`，返回类型写 `never`。普通函数一旦调用就跑到结束，只返回一次。
+
+### 问题 2：for...of 背后做了什么？
+
+```typescript
+function* oneTwo(): Generator<number, void, unknown> {
+  yield 1;
+  yield 2;
+}
+
+const iterable = oneTwo();
+const iterator = iterable[Symbol.iterator]();
+let result = iterator.next();
+const seen: number[] = [];
+while (!result.done) {
+  seen.push(result.value);
+  result = iterator.next();
+}
+console.log(seen); // [ 1, 2 ]
+```
+
+调用对象的 `[Symbol.iterator]()` 拿到迭代器，反复调用 `next()`，每次取出 `value`，直到 `done` 为 `true`。如果循环体中途 `break`，还会调用迭代器的 `return()`，让它有机会清理。
+
+### 问题 3：生成器里的 finally 什么时候执行？
+
+三种情况都会执行：正常走完、消费者提前退出（`break`、`return`、抛错，此时调用生成器的 `return()`）、调用 `gen.throw()` 抛错。所以打开文件、释放锁这类清理代码可以放在生成器的 `finally` 里，不必依赖消费者一定走完。
+
+### 问题 4：Generator 的三个类型参数分别是什么？
+
+`Generator<Yield, Return, Next>`：`yield` 产出的值的类型、`return` 返回的值的类型、调用 `next(value)` 时传入的值的类型。不返回值写 `void`，不传值写 `unknown`。大多数生成器写成 `Generator<T, void, unknown>`。只关心「能迭代」时，返回类型直接写 `Iterable<T>` 更简单。
+
+### 问题 5：生成器能重复遍历吗？
+
+生成器对象不能，它记住走到哪了，走完就结束。可迭代对象可以——只要每次调用 `[Symbol.iterator]()` 都返回新的迭代器。数组天然如此；自己写的类用生成器方法实现 `[Symbol.iterator]()` 也能做到。
+
+```typescript
+function* oneTwo(): Generator<number, void, unknown> {
+  yield 1;
+  yield 2;
+}
+
+class Numbers {
+  *[Symbol.iterator](): Generator<number, void, unknown> {
+    yield* oneTwo();
+  }
+}
+
+const numbers = new Numbers();
+console.log([...numbers], [...numbers]); // [ 1, 2 ] [ 1, 2 ]
+```
+
+### 问题 6：数组方法和生成器怎么选？
+
+数据在内存里、规模可控时用数组方法：直观、链式、调试方便。序列无穷、每步计算昂贵而只需要前几项、或者要边生产边消费（流式处理）时用生成器。两者的组合方式是把生成器产出的结果用 `Array.from` 或展开运算符收集成数组，再用数组方法继续处理。
+
+### 问题 7：`yield` 与 `yield*` 的区别？
+
+`yield x` 产出一个值；`yield* other()` 把另一个可迭代对象整体委托出去，产出它的每一个值，表达式的值是被委托生成器的返回值。
+
+```typescript
+function* inner(): Generator<string, string, unknown> {
+  yield "a";
+  return "inner done";
+}
+
+function* outer(): Generator<string, void, unknown> {
+  yield "start";
+  const result = yield* inner();
+  yield result;
+}
+
+console.log([...outer()]); // [ 'start', 'a', 'inner done' ]
+```
+
+---
+
+**练一练：** [完成「生成器与迭代器」测验](../../../practice/quiz/#生成器与迭代器测验)

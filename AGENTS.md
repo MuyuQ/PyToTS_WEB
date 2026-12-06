@@ -19,7 +19,7 @@ Python to TypeScript 双语学习站点。基于 Astro + Starlight 构建的静�
 │   │   ├── paths/           # 学习路径
 │   │   │   ├── preparation/ # 准备 2 课
 │   │   │   ├── foundation/  # 基础 5 课
-│   │   │   ├── migration/   # 迁移 7 课
+│   │   │   ├── migration/   # 迁移 8 课
 │   │   │   └── advanced/    # 进阶 9 课
 │   │   ├── handbook/        # 速查手册
 │   │   └── practice/        # 练习测验

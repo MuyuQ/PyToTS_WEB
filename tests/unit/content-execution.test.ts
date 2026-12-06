@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { formatWithOptions } from "node:util";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { QUIZZES, quizIds } from "../../src/data/quizzes";
@@ -81,7 +82,13 @@ describe("题库与课程的可执行示例", { timeout: 30_000 }, () => {
       }).outputText;
       runInNewContext(
         compiled,
-        { console: { log: (...values: unknown[]) => lines.push(values.map(String).join(" ")) } },
+        // 与真实 console.log 的输出格式保持一致（数组显示为 [ 1, 2 ]，而不是 1,2）
+        {
+          console: {
+            log: (...values: unknown[]) =>
+              lines.push(formatWithOptions({ breakLength: Infinity }, ...values)),
+          },
+        },
         { timeout: 1000 }
       );
       outputs.push({ language: "TypeScript", output: lines.join(", ") });

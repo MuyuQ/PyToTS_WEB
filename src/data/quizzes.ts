@@ -1406,6 +1406,332 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
     },
   ],
   // Migration: 枚举
+  // Migration: 生成器与迭代器
+  generators: [
+    {
+      question: "Python 的 def f(): yield x 对应 TypeScript 的哪种写法？",
+      options: [
+        {
+          text: "function* f() { yield x; }",
+          correct: true,
+          explanation: "function 后面加星号声明生成器函数，调用它得到生成器对象",
+        },
+        {
+          text: "function f() { return x; }",
+          correct: false,
+          explanation: "这是普通函数，调用时立刻执行并返回一次",
+        },
+        { text: "yield function f() { x; }", correct: false, explanation: "没有这种语法" },
+        {
+          text: "def* f() { yield x; }",
+          correct: false,
+          explanation: "TypeScript 没有 def 关键字",
+        },
+      ],
+    },
+    {
+      question: "生成器取完所有值之后，再调用 next() 得到什么？",
+      options: [
+        {
+          text: "{ value: undefined, done: true }",
+          correct: true,
+          explanation: "JavaScript 用 done 表示结束，不抛异常；Python 此时抛出 StopIteration",
+        },
+        {
+          text: "抛出 StopIteration",
+          correct: false,
+          explanation: "JavaScript 没有 StopIteration",
+        },
+        {
+          text: "{ value: null, done: false }",
+          correct: false,
+          explanation: "结束时 done 是 true",
+        },
+        {
+          text: "undefined",
+          correct: false,
+          explanation: "next() 总是返回一个带 value 与 done 的对象",
+        },
+      ],
+    },
+    {
+      question: "【预测输出】手动驱动生成器：预测以下代码的输出",
+      questionType: "prediction",
+      codeSnippets: {
+        typescript:
+          "function* countdown(n: number): Generator<number, void, unknown> {\n  while (n > 0) {\n    yield n;\n    n -= 1;\n  }\n}\n\nconst gen = countdown(2);\nconsole.log(gen.next().value, gen.next().value, gen.next().done);",
+      },
+      options: [
+        {
+          expected: "2 1 true",
+          text: "2 1 true",
+          correct: true,
+          explanation: "前两次各取到一个值，第三次生成器已结束，done 为 true",
+        },
+        {
+          expected: "2 1 false",
+          text: "2 1 false",
+          correct: false,
+          explanation: "第三次调用时值已经取完，done 是 true",
+        },
+        {
+          expected: "1 2 true",
+          text: "1 2 true",
+          correct: false,
+          explanation: "countdown 从 2 开始倒数，先产出 2",
+        },
+        {
+          expected: "TypeError",
+          text: "抛出 TypeError",
+          correct: false,
+          explanation: "生成器结束后再调用 next() 不会抛错",
+        },
+      ],
+    },
+    {
+      question: "【预测输出】生成器带有 return 值时，展开运算符得到什么？",
+      questionType: "prediction",
+      codeSnippets: {
+        typescript:
+          'function* withTotal(): Generator<number, string, unknown> {\n  yield 1;\n  yield 2;\n  return "total: 3";\n}\n\nconsole.log([...withTotal()]);',
+      },
+      options: [
+        {
+          expected: "[ 1, 2 ]",
+          text: "[ 1, 2 ]",
+          correct: true,
+          explanation:
+            "展开与 for...of 只消费 yield 出来的值；return 的值只能从最后一次 next() 的 value 里读取",
+        },
+        {
+          expected: '[ 1, 2, "total: 3" ]',
+          text: '[ 1, 2, "total: 3" ]',
+          correct: false,
+          explanation: "return 值不会成为序列的最后一个元素",
+        },
+        {
+          expected: "total: 3",
+          text: "total: 3",
+          correct: false,
+          explanation: "展开得到的是数组，而不是 return 的值",
+        },
+        {
+          expected: "[ 1, 2, undefined ]",
+          text: "[ 1, 2, undefined ]",
+          correct: false,
+          explanation: "遇到 done: true 就停止，不会多出一个元素",
+        },
+      ],
+    },
+    {
+      question: "返回类型 Generator<number, string, boolean> 的三个类型参数依次表示？",
+      options: [
+        {
+          text: "yield 产出 number，return 返回 string，next(value) 传入 boolean",
+          correct: true,
+          explanation:
+            "TypeScript 的顺序是「产出、返回、传入」；Python 的 Generator 是「产出、传入、返回」",
+        },
+        {
+          text: "yield 产出 number，send 传入 string，return 返回 boolean",
+          correct: false,
+          explanation: "这是 Python 的 Generator 注解的顺序",
+        },
+        {
+          text: "参数、返回值、产出值的类型",
+          correct: false,
+          explanation: "生成器函数的参数类型写在函数签名的括号里，不在这三个类型参数中",
+        },
+        {
+          text: "元素类型、数组长度、索引类型",
+          correct: false,
+          explanation: "这三个类型参数与数组的长度、索引无关",
+        },
+      ],
+    },
+    {
+      question: "表达式 const result = yield* inner() 中，result 的值是什么？",
+      options: [
+        {
+          text: "inner 返回的生成器结束时的 return 值",
+          correct: true,
+          explanation:
+            "yield* 把 inner 产出的每个值原样转交，表达式的值是它的返回值，与 Python 的 yield from 一致",
+        },
+        {
+          text: "inner 产出的最后一个值",
+          correct: false,
+          explanation: "最后一个产出的值同样被转交给外层的消费者",
+        },
+        {
+          text: "一个数组，包含 inner 产出的全部值",
+          correct: false,
+          explanation: "yield* 不会收集，只是逐个转交",
+        },
+        {
+          text: "undefined",
+          correct: false,
+          explanation: "只要 inner 有 return 值，表达式就能拿到它",
+        },
+      ],
+    },
+    {
+      question: "用 for...of 遍历生成器时在循环体里 break，会发生什么？",
+      options: [
+        {
+          text: "调用生成器的 return()，生成器里的 finally 会执行",
+          correct: true,
+          explanation: "提前退出时 JavaScript 会关闭生成器，所以 finally 是可靠的清理位置",
+        },
+        {
+          text: "生成器保持暂停状态，下次从暂停处继续",
+          correct: false,
+          explanation: "提前退出会关闭生成器，再次遍历得不到任何值",
+        },
+        { text: "抛出 StopIteration", correct: false, explanation: "break 不会引发异常" },
+        {
+          text: "finally 不会执行",
+          correct: false,
+          explanation: "return() 会让生成器从暂停处继续执行到 finally",
+        },
+      ],
+    },
+    {
+      question: "【预测输出】同一个生成器遍历两次：预测以下代码的输出",
+      questionType: "prediction",
+      codeSnippets: {
+        typescript:
+          "function* oneTwoThree(): Generator<number, void, unknown> {\n  yield 1;\n  yield 2;\n  yield 3;\n}\n\nfunction sum(values: Iterable<number>): number {\n  let total = 0;\n  for (const value of values) {\n    total += value;\n  }\n  return total;\n}\n\nconst numbers = oneTwoThree();\nconsole.log(sum(numbers), sum(numbers));",
+      },
+      options: [
+        {
+          expected: "6 0",
+          text: "6 0",
+          correct: true,
+          explanation: "生成器对象只能遍历一次：第一次 sum 把它走完，第二次得到空序列",
+        },
+        {
+          expected: "6 6",
+          text: "6 6",
+          correct: false,
+          explanation: "生成器不会回到开头，第二次遍历是空的",
+        },
+        {
+          expected: "0 6",
+          text: "0 6",
+          correct: false,
+          explanation: "第一次遍历拿到的才是全部三个值",
+        },
+        {
+          expected: "TypeError",
+          text: "抛出 TypeError",
+          correct: false,
+          explanation: "遍历已结束的生成器不会报错，只是没有值",
+        },
+      ],
+    },
+    {
+      question: "【预测输出】调用了生成器函数却没有迭代：预测以下代码的输出",
+      questionType: "prediction",
+      codeSnippets: {
+        typescript:
+          'function* load(id: number): Generator<number, void, unknown> {\n  console.log("loading");\n  yield id;\n}\n\nload(1);\nconsole.log("after call");',
+      },
+      options: [
+        {
+          expected: "after call",
+          text: "after call",
+          correct: true,
+          explanation: "调用生成器函数只创建生成器对象，函数体要等到第一次 next() 才执行",
+        },
+        {
+          expected: "loading, then after call",
+          text: "先输出 loading，再输出 after call",
+          correct: false,
+          explanation: "没有迭代生成器，函数体里的 console.log 不会执行",
+        },
+        {
+          expected: "loading",
+          text: "只输出 loading",
+          correct: false,
+          explanation: "load(1) 不会执行函数体",
+        },
+        {
+          expected: "TypeError",
+          text: "抛出 TypeError",
+          correct: false,
+          explanation: "创建生成器对象是完全合法的操作",
+        },
+      ],
+    },
+    {
+      question: "让一个自定义类的实例能被 for...of 遍历，需要实现哪个方法？",
+      options: [
+        {
+          text: "[Symbol.iterator]()",
+          correct: true,
+          explanation: "它对应 Python 的 __iter__，返回一个迭代器；用生成器方法实现最省事",
+        },
+        {
+          text: "iterator()",
+          correct: false,
+          explanation: "方法名必须是 Symbol.iterator 这个符号",
+        },
+        { text: "__next__()", correct: false, explanation: "这是 Python 的写法" },
+        {
+          text: "next()",
+          correct: false,
+          explanation: "next() 是迭代器上的方法；类要先通过 [Symbol.iterator]() 交出迭代器",
+        },
+      ],
+    },
+    {
+      question: "关于数组方法链与生成器链，下面哪项正确？",
+      options: [
+        {
+          text: "数组方法链是急切的，每一步都遍历完整个数组；生成器链是惰性的，消费时才计算",
+          correct: true,
+          explanation: "数据可控时用数组方法；序列无穷或只需要前几项时用生成器",
+        },
+        {
+          text: "两者都是惰性的",
+          correct: false,
+          explanation: "map、filter 会立刻算出中间数组",
+        },
+        {
+          text: "两者都是急切的",
+          correct: false,
+          explanation: "生成器函数调用后不执行函数体，消费时才逐步计算",
+        },
+        {
+          text: "数组方法链是惰性的，生成器链是急切的",
+          correct: false,
+          explanation: "说反了",
+        },
+      ],
+    },
+    {
+      question: "Python 的 async def 里带 yield（用 async for 消费），对应 TypeScript 的哪种写法？",
+      options: [
+        {
+          text: "async function* 里 yield，用 for await...of 消费",
+          correct: true,
+          explanation: "返回类型是 AsyncGenerator<T, void, unknown>；它只能在 async 函数里被驱动",
+        },
+        {
+          text: "function* 里 yield，用 for...of 消费",
+          correct: false,
+          explanation: "这是同步生成器，取值过程不能 await",
+        },
+        {
+          text: "async function 里 return 一个数组",
+          correct: false,
+          explanation: "这样必须等全部数据准备好才能返回",
+        },
+        { text: "function* 里 await", correct: false, explanation: "同步生成器里不能使用 await" },
+      ],
+    },
+  ],
   enums: [
     {
       question: "Python 定义枚举需要导入？",
