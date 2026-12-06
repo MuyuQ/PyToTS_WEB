@@ -48,7 +48,7 @@ export const TRACKS: Record<TrackId, TrackMeta> = {
     id: "advanced",
     label: "进阶",
     summary: "工程实践与面试准备",
-    pitch: "泛型、类型守卫、工具类型、装饰器、设计模式与 Node.js。",
+    pitch: "泛型、类型守卫、类型编程、装饰器、设计模式与 Node.js。",
   },
 };
 
@@ -70,6 +70,7 @@ export const CURRICULUM: Record<TrackId, readonly string[]> = {
     "generics",
     "type-guards",
     "utility-types",
+    "type-programming",
     "declarations-config",
     "decorators",
     "design-patterns",

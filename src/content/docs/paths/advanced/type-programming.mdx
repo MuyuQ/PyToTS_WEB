@@ -1,0 +1,1168 @@
+---
+title: 类型编程
+kind: lesson
+level: advanced
+topic: type-programming
+difficulty: hard
+prerequisites: ["generics", "type-guards", "utility-types"]
+python_tags: ["TypedDict", "NotRequired", "Literal", "overload"]
+ts_tags: ["keyof", "typeof", "mapped-types", "conditional-types", "infer", "template-literal"]
+description: 用 typeof、keyof、索引访问、映射类型、条件类型与模板字面量类型，从已有类型推导出新类型
+sidebar:
+  order: 4
+---
+
+## 场景与问题
+
+已有下面这个 `User` 类型，现在需要三个衍生类型：字段全部可选的「更新表单」版本、只含两个字段的「列表项」版本，以及「所有字段名」的联合类型。Python 的 `TypedDict` 只能逐个手写：
+
+```python
+from typing import TypedDict
+
+
+class User(TypedDict):
+    id: int
+    name: str
+    email: str
+
+
+# 「全部可选」的版本：每个字段都要重新写一遍
+class UserUpdate(TypedDict, total=False):
+    id: int
+    name: str
+    email: str
+
+
+# 「只挑其中两个键」的版本：同样只能手写
+class UserListItem(TypedDict):
+    id: int
+    name: str
+```
+
+三份定义描述的是同一个东西。日后给 `User` 加一个字段，另外两个类不会自动跟随，漏改一处就对不上。TypeScript 的做法是让新类型**从原类型推导出来**：
+
+```typescript
+interface User {
+  id: number;
+  name: string;
+  email: string;
+}
+
+// 三个新类型都由 User 推导而来，改 User 时它们自动跟随
+type UserUpdate = Partial<User>;
+type UserListItem = Pick<User, "id" | "name">;
+type UserKey = keyof User; // "id" | "name" | "email"
+
+const update: UserUpdate = { name: "Ada" }; // 只给一个键也合法
+const item: UserListItem = { id: 7, name: "Ada" };
+const key: UserKey = "email";
+```
+
+内置的工具类型只有几十个，真实项目里的需求远不止这些。这一课把 `Partial`、`Pick` 这些工具类型**怎么算出来的**拆开，然后动手造几个自己需要的。它是[泛型深入](../generics/)与[工具类型详解](../utility-types/)的下一站，学完之后再去读类型库的源码就不会再觉得是天书。
+
+## 三块基石：typeof、keyof、索引访问
+
+所有类型运算都建立在三个操作之上。
+
+### 1. typeof：从值取类型
+
+```typescript
+const settings = { theme: "dark", fontSize: 14, strict: true };
+
+// typeof 取的是「这个值的类型」，三个属性的类型各不相同
+type Settings = typeof settings; // { theme: string; fontSize: number; strict: boolean }
+
+const fontSize: Settings["fontSize"] = settings.fontSize; // number
+```
+
+注意 `"dark"` 的类型被拓宽成了 `string`。想保留字面量本身，要在值上写 `as const`：
+
+```typescript
+// 不加 as const：字面量被拓宽，"dark" 变成 string，3 变成 number
+const wide = { theme: "dark", level: 3 };
+type WideTheme = (typeof wide)["theme"]; // string
+const anyTheme: WideTheme = "light"; // 任何字符串都可以
+
+// 加 as const：字面量保留下来
+const narrow = { theme: "dark", level: 3 } as const;
+type NarrowTheme = (typeof narrow)["theme"]; // "dark"
+// @ts-expect-error 只接受 "dark" 这一个值
+const otherTheme: NarrowTheme = "light";
+```
+
+`as const` 是**值上的标记**，不属于类型运算；但它决定了类型运算的原料精度。数组与 `as const` 配合，可以得到一组常量的精确联合：
+
+```typescript
+const routes = ["/home", "/about", "/login"] as const;
+
+// T[number] 取出数组元素的类型
+type Route = (typeof routes)[number]; // "/home" | "/about" | "/login"
+
+const first: Route = "/home";
+// @ts-expect-error 不在列表里的路径会被拦下
+const missing: Route = "/dashboard";
+```
+
+`typeof` 也能用在函数和类上。用在函数上得到的是函数类型，配合内置工具类型可以取出参数与返回值：
+
+```typescript
+function save(user: { id: number }): Promise<{ ok: true }> {
+  return Promise.resolve({ ok: true });
+}
+
+type SaveParams = Parameters<typeof save>; // [user: { id: number }]
+type SaveResult = Awaited<ReturnType<typeof save>>; // { ok: true }
+
+const params: SaveParams = [{ id: 7 }];
+```
+
+### 2. keyof 与索引访问
+
+```typescript
+interface User {
+  id: number;
+  name: string;
+  email: string;
+}
+
+type UserKey = keyof User; // 键的联合类型："id" | "name" | "email"
+type Email = User["email"]; // 索引访问：string
+
+// 键也可以是联合类型，结果是各个值类型的联合
+type IdOrName = User["id" | "name"]; // number | string
+
+const email: Email = "ada@example.com";
+const mixed: IdOrName = 7;
+```
+
+- `keyof T` 得到 `T` 所有键组成的**字符串字面量联合**。
+- `T[K]`（索引访问）得到 `T` 里键 `K` 对应的值类型；`K` 是联合时结果也是联合。
+
+两者合起来回答了泛型一课里 `K extends keyof T` 的来历：先限定 `K` 只能是 `T` 的键，再用 `T[K]` 取值，键名拼错在编译期就会暴露。
+
+### 3. 怎样确认「算出来的类型」是对的
+
+本课用一种朴素但可靠的办法：**声明一个目标类型的变量，再构造一个值赋给它**。类型算错了，赋值就会报错。例如上面的 `const first: Route = "/home"`，如果 `Route` 实际上是 `string` 以外的类型，这一行就编不过。
+
+需要更严格的「两个类型完全相等」检查时，社区里有一个常用的断言辅助：
+
+```typescript
+// 两个类型完全相同时，Equal 为 true，否则为 false
+type Equal<X, Y> =
+  (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? true : false;
+
+// 约束为 true：传入 false 时直接编译报错
+type Expect<T extends true> = T;
+
+const routes = ["/home", "/about", "/login"] as const;
+type Route = (typeof routes)[number];
+
+// 算对了：编译通过。把联合里任意一项改成别的字面量，这一行就会报错
+type _Check = Expect<Equal<Route, "/home" | "/about" | "/login">>;
+```
+
+它的原理是「两个类型只有在互相可以赋值时，才会被当成同一个泛型签名」，初学阶段不必深究，当作类型层面的 `assertEqual` 使用即可。
+
+## Python 回顾
+
+### 1. TypedDict 能做的与做不到的
+
+```python
+from typing import NotRequired, TypedDict
+
+
+class User(TypedDict):
+    id: int
+    name: str
+    email: str
+
+
+# 「全部可选」的版本：字段要逐个重新声明，再标 total=False
+# 继承写法 class UserUpdate(User, total=False) 不会改变父类字段的必填性
+class UserUpdate(TypedDict, total=False):
+    id: int
+    name: str
+    email: str
+
+
+# Python 3.11+：NotRequired 在单个类里精确控制某几个字段
+class SearchParams(TypedDict):
+    query: str
+    page: NotRequired[int]
+    sort: NotRequired[str]
+
+
+def apply(user: User, patch: UserUpdate) -> User:
+    return {**user, **patch}
+
+
+updated = apply(
+    {"id": 1, "name": "Ada", "email": "ada@example.com"},
+    {"name": "Ada Lovelace"},
+)
+print(updated["name"])  # Ada Lovelace
+
+params: SearchParams = {"query": "generic"}
+params = {"query": "generic", "page": 2}
+print(params)
+```
+
+Python 3.12 的 `type` 语句只是给类型起别名，不会计算出新类型：
+
+```python
+# Python 3.12+
+from typing import Literal
+
+type Config = dict[str, str | int]
+
+config: Config = {"host": "localhost", "port": 8080}
+
+# 想要「Config 里值为 str 的那些键」？注解里没有对应的写法，只能把键名再手写一遍
+type StringKeys = Literal["host"]
+
+
+def read(key: StringKeys) -> str:
+    return str(config[key])
+
+
+print(read("host"))  # localhost
+```
+
+`config` 的类型是 `dict[str, str | int]`——每个值的类型被合并成一个联合，与「哪个键对应哪种值」这条信息已经丢失。
+
+### 2. @overload：逐个枚举的「条件类型」
+
+想让「传入不同的键，返回不同类型」，Python 要为每个键写一条 `@overload`：
+
+```python
+from typing import Literal, TypedDict, overload
+
+
+class Config(TypedDict):
+    host: str
+    port: int
+    debug: bool
+
+
+DATA: dict[str, object] = {"host": "localhost", "port": 8080, "debug": False}
+
+
+@overload
+def get(key: Literal["host"]) -> str: ...
+@overload
+def get(key: Literal["port"]) -> int: ...
+@overload
+def get(key: Literal["debug"]) -> bool: ...
+def get(key: str) -> object:
+    return DATA[key]
+
+
+port = get("port")
+print(port, type(port).__name__)  # 8080 int
+# get("timeout")  # mypy 报错：参数只能是 "host"、"port"、"debug" 之一
+```
+
+每加一个配置项，就要多写一条 `overload`。TypeScript 用一个签名覆盖全部情况：
+
+```typescript
+interface Config {
+  host: string;
+  port: number;
+  debug: boolean;
+}
+
+function get<K extends keyof Config>(config: Config, key: K): Config[K] {
+  return config[key];
+}
+
+const config: Config = { host: "localhost", port: 8080, debug: false };
+
+const host: string = get(config, "host");
+const port: number = get(config, "port");
+// @ts-expect-error 键名拼写错误在编译期暴露
+get(config, "hots");
+// @ts-expect-error 返回类型是 number，不能当字符串用
+const bad: string = get(config, "port");
+```
+
+`Config[K]` 是「按 `K` 的取值查表」，这正是条件类型在做的事——只不过由编译器自动展开，不需要手动枚举。
+
+## 映射类型
+
+映射类型的写法是 `{ [K in Keys]: Value }`：遍历 `Keys` 里的每个键，按 `Value` 的表达式算出对应的值类型。
+
+### 1. 修饰符：`?` 与 `readonly` 的加减
+
+```typescript
+interface Profile {
+  id: number;
+  nickname?: string;
+  readonly createdAt: string;
+}
+
+// 同态映射：键直接取自 keyof T，原有的 ? 与 readonly 原样保留
+type Same<T> = { [K in keyof T]: T[K] };
+
+// 修饰符可以加减：? 变可选、-? 去掉可选；readonly 与 -readonly 同理
+type Loose<T> = { [K in keyof T]?: T[K] };
+type Strict<T> = { [K in keyof T]-?: T[K] };
+type Frozen<T> = { readonly [K in keyof T]: T[K] };
+type Thawed<T> = { -readonly [K in keyof T]: T[K] };
+
+const same: Same<Profile> = { id: 1, createdAt: "now" }; // nickname 仍然是可选的
+const loose: Loose<Profile> = {}; // 全部可选，空对象也合法
+// @ts-expect-error Strict 去掉了 ?，nickname 变成必填
+const strict: Strict<Loose<Profile>> = { id: 1, createdAt: "now" };
+
+const thawed: Thawed<Profile> = { id: 1, createdAt: "now" };
+thawed.createdAt = "later"; // readonly 已被去掉，可以修改
+
+const frozen: Frozen<Thawed<Profile>> = { id: 1, createdAt: "now" };
+// @ts-expect-error Frozen 加上了 readonly
+frozen.createdAt = "later";
+```
+
+`Partial<T>` 就是 `{ [K in keyof T]?: T[K] }`，`Readonly<T>` 就是 `{ readonly [K in keyof T]: T[K] }`，`Required<T>` 就是 `{ [K in keyof T]-?: T[K] }`。
+
+### 2. 值的变换
+
+值类型可以是任意以 `T[K]` 为原料的表达式：
+
+```typescript
+interface Config {
+  host: string;
+  port: number;
+  debug: boolean;
+}
+
+// 每个属性的值包一层 Promise
+type Promisified<T> = { [K in keyof T]: Promise<T[K]> };
+
+// 每个属性变成「返回该值的函数」
+type Getters<T> = { [K in keyof T]: () => T[K] };
+
+const lazy: Promisified<Config> = {
+  host: Promise.resolve("localhost"),
+  port: Promise.resolve(8080),
+  debug: Promise.resolve(false),
+};
+
+const read: Getters<Config> = {
+  host: () => "localhost",
+  port: () => 8080,
+  debug: () => false,
+};
+```
+
+### 3. 键的重映射：改名、过滤、生成
+
+`as` 子句可以把每个键映射成新的键：
+
+```typescript
+interface State {
+  count: number;
+  name: string;
+}
+
+// as 子句把每个键改名
+type Setters<T> = {
+  [K in keyof T & string as `set${Capitalize<K>}`]: (value: T[K]) => void;
+};
+
+const setters: Setters<State> = {
+  setCount: (value) => console.log(value),
+  setName: (value) => console.log(value),
+};
+
+// @ts-expect-error 原来的键名已经不存在
+setters.count(1);
+```
+
+键被映射成 `never` 时，这个键会被丢弃。利用这一点可以按键过滤：
+
+```typescript
+interface State {
+  id: number;
+  count: number;
+  name: string;
+}
+
+// 只保留值类型为 string 的键
+type StringsOnly<T> = { [K in keyof T as T[K] extends string ? K : never]: T[K] };
+// 去掉指定的键
+type WithoutId<T> = { [K in keyof T as K extends "id" ? never : K]: T[K] };
+
+type StateName = StringsOnly<State>; // { name: string }
+type StateNoId = WithoutId<State>; // { count: number; name: string }
+
+const nameOnly: StateName = { name: "ada" };
+const noId: StateNoId = { count: 1, name: "ada" };
+// @ts-expect-error number 类型的键已被过滤掉
+const wrong: StateName = { name: "ada", count: 1 };
+```
+
+`Omit<T, K>` 内部用的正是这个技巧。`keyof T & string` 的作用是把可能出现的 `number`、`symbol` 键排除掉，因为模板字面量只能拼接字符串。
+
+## 条件类型进阶
+
+### 1. 分布：联合类型会被逐个成员计算
+
+```typescript
+// T 是「裸」的类型参数：联合类型会被拆开，逐个成员代入计算，再把结果合并
+type ToArray<T> = T extends unknown ? T[] : never;
+
+type Split = ToArray<string | number>; // string[] | number[]
+
+const strings: Split = ["a", "b"];
+// @ts-expect-error 数组成员要么全是 string，要么全是 number，不能混
+const mixed: Split = ["a", 1];
+
+// 把 T 包进元组，分布被阻止：联合类型作为整体参与判断
+type ToArrayWhole<T> = [T] extends [unknown] ? T[] : never;
+
+type Whole = ToArrayWhole<string | number>; // (string | number)[]
+
+const both: Whole = ["a", 1];
+```
+
+「裸」指条件左侧只有类型参数本身、没有包在别的结构里。分布的实用价值在于「对每个成员分别处理」：
+
+```typescript
+type ErrorCode = 404 | 401 | 500;
+
+// 每个错误码分别计算，结果合并成一个联合
+type MessageOf<C> = C extends 404 ? "not found" : C extends 401 ? "unauthorized" : "server error";
+
+type Message = MessageOf<ErrorCode>; // "not found" | "unauthorized" | "server error"
+
+const notFound: Message = "not found";
+const serverError: Message = "server error";
+```
+
+### 2. infer 的常见位置
+
+`infer` 只能写在 `extends` 右侧，标出「要取出的位置」。位置不同，取到的东西也不同：
+
+```typescript
+// 参数位置：取出参数元组
+type Params<T> = T extends (...args: infer P) => unknown ? P : never;
+// 返回值位置
+type Return<T> = T extends (...args: never[]) => infer R ? R : never;
+// 数组元素位置：数组和元组都匹配
+type ItemOf<T> = T extends (infer E)[] ? E : T extends ReadonlyArray<infer E> ? E : never;
+// Promise 内部
+type Unwrapped<T> = T extends Promise<infer V> ? V : T;
+
+type P = Params<(name: string, age: number) => void>; // [name: string, age: number]
+type R = Return<() => Promise<number>>; // Promise<number>
+type E = ItemOf<[boolean, Date]>; // boolean | Date
+type U = Unwrapped<Promise<{ id: number }>>; // { id: number }
+
+const p: P = ["ada", 36];
+const e: E = new Date();
+const u: U = { id: 7 };
+```
+
+`(...args: never[]) => infer R` 是匹配「任意函数」的惯用写法：`never` 可以赋给任何类型，所以不论函数有几个参数都能匹配上。
+
+### 3. 递归
+
+条件类型可以调用自身：
+
+```typescript
+// Promise 套 Promise 时，递归解到最里层
+type Flatten<T> = T extends Promise<infer V> ? Flatten<V> : T;
+
+type Once = Flatten<Promise<string>>; // string
+type Twice = Flatten<Promise<Promise<string>>>; // string
+
+const twice: Twice = "done";
+```
+
+`Awaited<T>` 的思路与此相同。递归配合 `infer` 在参数位置的出现方式，还能实现一些不直观的转换：
+
+```typescript
+// 把联合类型转成交叉类型
+type UnionToIntersection<U> = (U extends unknown ? (k: U) => void : never) extends (
+  k: infer I
+) => void
+  ? I
+  : never;
+
+type Both = UnionToIntersection<{ host: string } | { port: number }>;
+// { host: string } & { port: number }
+
+const both: Both = { host: "localhost", port: 8080 };
+```
+
+原因在于函数参数是逆变的：要同时满足「接收 `{ host }`」和「接收 `{ port }`」两个函数的参数类型，只能取两者的交集。
+
+## 模板字面量类型
+
+模板字面量类型是「带占位符的字符串类型」，语法与值的模板字符串一样，只是用在类型位置。
+
+### 1. 由联合类型生成新的字面量联合
+
+```typescript
+type Direction = "top" | "right" | "bottom" | "left";
+
+// 模板里的联合类型会被逐个成员代入，结果合并成一个新的联合
+type Margin = `margin-${Direction}`; // "margin-top" | "margin-right" | "margin-bottom" | "margin-left"
+
+const top: Margin = "margin-top";
+// @ts-expect-error 不在联合里的值会被拦下
+const center: Margin = "margin-center";
+```
+
+`Capitalize`、`Uncapitalize`、`Uppercase`、`Lowercase` 是编译器内置的四个大小写工具，只对字符串字面量生效：
+
+```typescript
+type EventName = "click" | "scroll";
+
+// 生成事件处理函数的名字：onClick | onScroll
+type HandlerName = `on${Capitalize<EventName>}`;
+
+const handler: HandlerName = "onScroll";
+// @ts-expect-error 首字母没有大写
+const lower: HandlerName = "onscroll";
+```
+
+### 2. 解析字符串字面量
+
+反过来，`infer` 也能放进模板字面量里，把一个字符串按分隔符拆开：
+
+```typescript
+type ApiPath = "/users/:id/posts";
+
+type Split<Path extends string> = Path extends `${infer Head}/${infer Rest}`
+  ? Head | Split<Rest>
+  : Path;
+
+type Segment = Split<ApiPath>; // "" | "users" | ":id" | "posts"
+
+const resource: Segment = "users";
+const placeholder: Segment = ":id";
+```
+
+路径以 `/` 开头，所以第一段是空字符串。多加几个条件就能解析查询串：
+
+```typescript
+// 单个参数：a=1 变成 { a: "1" }，没有等号的 compact 变成 { compact: true }
+type Param<Raw extends string> = Raw extends `${infer Key}=${infer Value}`
+  ? { [K in Key]: Value }
+  : { [K in Raw]: true };
+
+type ParseQuery<Query extends string> = Query extends `${infer Head}&${infer Rest}`
+  ? Param<Head> & ParseQuery<Rest>
+  : Param<Query>;
+
+type Parsed = ParseQuery<"page=1&sort=asc&compact">;
+// { page: "1" } & { sort: "asc" } & { compact: true }
+
+const parsed: Parsed = { page: "1", sort: "asc", compact: true };
+const page: "1" = parsed.page;
+// @ts-expect-error 参数名拼写错误
+const wrong: Parsed = { page: "1", sorted: "asc", compact: true };
+```
+
+注意结果里的值仍然是**字符串字面量** `"1"`，不是数字。类型层面的解析不会改变值的类型，要得到数字需要下一步。
+
+### 3. 从字符串里取出数字
+
+TypeScript 5.0 起，`infer` 后面可以跟约束，字符串字面量能直接转成数字字面量：
+
+```typescript
+type ToNumber<S extends string> = S extends `${infer N extends number}` ? N : never;
+
+type Port = ToNumber<"8080">; // 8080
+type NotNumber = ToNumber<"http">; // never
+
+const port: Port = 8080;
+```
+
+## 实战：两个常用的类型工具
+
+把前面的零件组合起来，做两个真实项目里用得上的东西。
+
+### 1. 深路径读取
+
+需求：`readSetting(settings, "server.host")` 的第二个参数必须是真实存在的路径，返回类型是对应位置的类型。
+
+```typescript
+type Primitive = string | number | boolean | bigint | symbol | null | undefined;
+
+// 列出对象的所有「点路径」：叶子节点是路径，中间节点本身也是路径
+type Paths<T> = T extends Primitive
+  ? never
+  : {
+      [K in keyof T & string]: T[K] extends Primitive ? K : K | `${K}.${Paths<T[K]>}`;
+    }[keyof T & string];
+
+interface AppConfig {
+  server: { host: string; port: number };
+  cache: { enabled: boolean };
+}
+
+type ConfigPath = Paths<AppConfig>;
+// "server" | "cache" | "server.host" | "server.port" | "cache.enabled"
+
+const leaf: ConfigPath = "server.host";
+const branch: ConfigPath = "cache";
+// @ts-expect-error 路径不存在
+const missing: ConfigPath = "server.hostname";
+```
+
+有了路径，再写一个按路径取值类型的 `Get`：
+
+```typescript
+type Get<T, Path extends string> = Path extends `${infer Head}.${infer Rest}`
+  ? Head extends keyof T
+    ? Get<T[Head], Rest>
+    : never
+  : Path extends keyof T
+    ? T[Path]
+    : never;
+
+interface AppConfig {
+  server: { host: string; port: number };
+  cache: { enabled: boolean };
+}
+
+type Host = Get<AppConfig, "server.host">; // string
+type Enabled = Get<AppConfig, "cache.enabled">; // boolean
+type Missing = Get<AppConfig, "server.tls">; // never
+
+const host: Host = "localhost";
+const enabled: Enabled = true;
+```
+
+最后把两者接到函数签名上。类型层面的计算无法在运行时原样复现，实现内部需要两处断言——这是类型编程的常态：**签名精确，实现靠断言**。
+
+```typescript
+type Primitive = string | number | boolean | bigint | symbol | null | undefined;
+type Paths<T> = T extends Primitive
+  ? never
+  : {
+      [K in keyof T & string]: T[K] extends Primitive ? K : K | `${K}.${Paths<T[K]>}`;
+    }[keyof T & string];
+type Get<T, Path extends string> = Path extends `${infer Head}.${infer Rest}`
+  ? Head extends keyof T
+    ? Get<T[Head], Rest>
+    : never
+  : Path extends keyof T
+    ? T[Path]
+    : never;
+
+function readSetting<T, P extends Paths<T>>(settings: T, path: P): Get<T, P> {
+  let node: unknown = settings;
+  for (const key of path.split(".")) {
+    node = (node as Record<string, unknown>)[key];
+  }
+  return node as Get<T, P>;
+}
+
+const config = { server: { host: "localhost", port: 8080 }, cache: { enabled: true } };
+
+const host: string = readSetting(config, "server.host"); // string
+const port: number = readSetting(config, "server.port"); // number
+console.log(host, port); // localhost 8080
+// @ts-expect-error 路径不存在
+readSetting(config, "server.hostname");
+```
+
+### 2. 类型安全的事件发射器
+
+事件名写错、载荷传错，是事件系统里最常见的两类 bug。把事件表写成一个映射类型，两类错误都能在编译期暴露：
+
+```typescript
+type HandlerMap<Events extends Record<string, unknown>> = {
+  [K in keyof Events]?: Array<(payload: Events[K]) => void>;
+};
+
+function createEmitter<Events extends Record<string, unknown>>() {
+  const handlers: HandlerMap<Events> = {};
+
+  return {
+    on<K extends keyof Events>(event: K, handler: (payload: Events[K]) => void): void {
+      const list: Array<(payload: Events[K]) => void> = handlers[event] ?? [];
+      list.push(handler);
+      handlers[event] = list;
+    },
+    emit<K extends keyof Events>(event: K, payload: Events[K]): void {
+      for (const handler of handlers[event] ?? []) {
+        handler(payload);
+      }
+    },
+  };
+}
+
+const emitter = createEmitter<{
+  login: { userId: string };
+  purchase: { itemId: string; amount: number };
+}>();
+
+emitter.on("purchase", (order) => {
+  // order 的类型由事件名决定：{ itemId: string; amount: number }
+  console.log(order.amount.toFixed(2));
+});
+emitter.emit("purchase", { itemId: "ts-1", amount: 2 }); // 2.00
+
+// @ts-expect-error 事件名拼写错误
+emitter.on("purchases", () => {});
+// @ts-expect-error 载荷必须匹配事件定义
+emitter.emit("login", { userId: 7 });
+```
+
+关键在 `on` 的签名：`K extends keyof Events` 限定事件名，`(payload: Events[K]) => void` 让处理函数的参数类型跟着事件名走。Python 里同样的结构只能写成 `dict[str, list[Callable]]`，事件名和载荷类型都要靠文档与自觉。
+
+## 差异与常见陷阱
+
+### 1. 用「裸」类型参数判断 never
+
+```typescript
+// 看起来合理，实际对 never 永远不成立
+type IsNeverBroken<T> = T extends never ? true : false;
+type Broken = IsNeverBroken<never>; // never，而不是 true
+
+// 把 T 包进元组，阻止分布
+type IsNever<T> = [T] extends [never] ? true : false;
+type Yes = IsNever<never>; // true
+type No = IsNever<string>; // false
+
+const yes: Yes = true;
+const no: No = false;
+```
+
+`never` 是空联合。条件类型分布时会「逐个成员代入」，空联合没有任何成员可代入，结果直接是 `never`，两个分支都不会走到。
+
+### 2. 非同态映射会丢掉修饰符
+
+```typescript
+interface Profile {
+  id: number;
+  nickname?: string;
+  readonly createdAt: string;
+}
+
+// 键是独立的字符串联合，不直接来自 keyof T：非同态映射
+type Keys = "id" | "nickname" | "createdAt";
+type ManualPick = { [K in Keys]: Profile[K] };
+// 实际结果：{ id: number; nickname: string | undefined; createdAt: string }
+
+// @ts-expect-error nickname 从可选变成了必填
+const manual: ManualPick = { id: 1, createdAt: "now" };
+
+// 需要保留修饰符时，让键回到 keyof T 的形态
+const picked: Pick<Profile, Keys> = { id: 1, createdAt: "now" };
+```
+
+判断方法：`in` 右侧是 `keyof 某个类型参数` 时是同态映射，修饰符保留；换成别的键集合（独立的字面量联合，或中间转了一道别名），修饰符全部丢失。值类型里的 `undefined` 会留下，但「可选」这个信息没了。
+
+### 3. 键重映射时忘记 `string & K`
+
+```typescript
+type BadGetters<T> = {
+  // @ts-expect-error K 的类型是 keyof T，可能包含 number 与 symbol，模板字面量只接受 string
+  [K in keyof T as `get${Capitalize<K>}`]: () => T[K];
+};
+
+// 写法一：用 keyof T & string 把非字符串键排除掉
+type Getters<T> = { [K in keyof T & string as `get${Capitalize<K>}`]: () => T[K] };
+```
+
+### 4. 模板字面量的联合爆炸
+
+```typescript
+type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9";
+
+// 一万种组合：可以编译
+type FourDigits = `${Digit}${Digit}${Digit}${Digit}`;
+const pin: FourDigits = "0042";
+
+// 十万种组合起，编译器直接报错：
+// Expression produces a union type that is too complex to represent
+// type FiveDigits = `${Digit}${Digit}${Digit}${Digit}${Digit}`;
+```
+
+模板字面量类型对联合类型做的是笛卡尔积，位数一多组合数就指数增长。组合数上千已经会拖慢类型检查，应该改用 `${number}` 这类模式约束，或者在运行时校验。
+
+### 5. 漏写 `as const`
+
+```typescript
+const wide = { method: "GET", retries: 3 };
+type Method = (typeof wide)["method"]; // string
+const anyMethod: Method = "PATCH"; // 任何字符串都能赋值
+
+const narrow = { method: "GET", retries: 3 } as const;
+type StrictMethod = (typeof narrow)["method"]; // "GET"
+// @ts-expect-error 只接受 "GET"
+const patch: StrictMethod = "PATCH";
+```
+
+`keyof` 不受影响（对象的键本来就是字面量），受影响的是**值**的类型。凡是依赖字面量联合的运算——`(typeof x)[number]`、模板字面量拼接——都要先确认值上有 `as const`。
+
+### 6. 把运行时的问题搬进类型层
+
+类型只描述编译期已知的形态。下面这段代码想用模板字面量类型「校验」用户输入：
+
+```typescript
+type Port = `${number}`;
+
+const literal: Port = "8080"; // 字面量可以检查
+const fromUser: string = "8080"; // 运行时才知道的值
+// @ts-expect-error 外部输入是 string，编译器不知道它是不是数字
+const unchecked: Port = fromUser;
+```
+
+第三行报错并不是坏事：它在提醒「这里需要运行时校验」。正确的做法是用类型守卫或校验库确认之后再赋值。同理，解析 JSON、读取环境变量这类操作的结果只能是 `string` 或 `unknown`，不要试图用类型运算去「猜」它的结构。
+
+递归类型还有实例化深度上限：嵌套过深或无限递归会报 `Type instantiation is excessively deep and possibly infinite`。
+
+## 优势对比
+
+| 维度               | Python                                                 | TypeScript                                 |
+| ------------------ | ------------------------------------------------------ | ------------------------------------------ |
+| 从值取类型         | 无对应写法；混合值的字典会被拓宽成 `dict[str, object]` | `typeof value`，配合 `as const` 保留字面量 |
+| 键的联合           | 手写 `Literal["a", "b"]`                               | `keyof T`                                  |
+| 按键取值类型       | `@overload` 逐个枚举                                   | 索引访问 `T[K]`                            |
+| 批量改可选/必填    | 重新声明整个 `TypedDict`                               | 映射类型，如 `Partial<T>`、`Required<T>`   |
+| 按条件选择类型     | 无                                                     | 条件类型与 `infer`                         |
+| 字符串的拼接与解析 | 无                                                     | 模板字面量类型                             |
+| 递归的类型运算     | 不支持，别名只是名字                                   | 支持，有实例化深度上限                     |
+| 扩展成本           | 每加一个配置项都要补一条 `@overload`                   | 一个签名自动覆盖全部键                     |
+
+## 试试看
+
+### 预测类型
+
+`Result` 是什么类型？三个赋值里有一个会报错，是哪一个？
+
+```typescript expect-error
+type ToArray<T> = T extends unknown ? T[] : never;
+
+type Result = ToArray<string | number>;
+
+const a: Result = ["a", "b"]; // (1)
+const b: Result = [1, 2]; // (2)
+const c: Result = ["a", 1]; // (3)
+```
+
+<details>
+<summary>点击查看答案</summary>
+
+`Result` 是 `string[] | number[]`，(3) 报错。
+
+`T` 是裸的类型参数，联合类型 `string | number` 被拆开逐个代入：`string` 得到 `string[]`，`number` 得到 `number[]`，再合并成联合。两个成员里都没有「既能放字符串又能放数字」的数组，所以混合数组不行。
+
+如果想要 `(string | number)[]`，把判断写成 `[T] extends [unknown] ? T[] : never`，用元组包住 `T` 阻止分布。
+
+**Python 里会怎样、为什么会想错**：Python 的类型注解没有「对联合逐个成员计算」这一步，看到 `T` 很容易把它当成一个整体代入。TypeScript 的条件类型默认就是分布的，是否分布只取决于 `T` 在条件里是不是「裸」的。
+
+</details>
+
+### 找错误
+
+下面这段代码想把 `Profile` 原样复制一份，期望 `nickname` 仍然是可选的。但赋值处报错了，问题出在哪一行？
+
+```typescript expect-error
+interface Profile {
+  id: number;
+  nickname?: string;
+}
+
+type Keys = keyof Profile;
+type Copy = { [K in Keys]: Profile[K] };
+
+// 期望 nickname 仍然是可选的
+const copy: Copy = { id: 1 };
+```
+
+<details>
+<summary>点击查看答案</summary>
+
+问题在 `type Keys = keyof Profile` 这一步。
+
+`Copy` 的 `in` 右侧写的是 `Keys`——一个独立的类型别名，而不是 `keyof 某个类型参数` 的形态。映射因此变成非同态的：可选与只读修饰符全部丢失，`nickname` 成了必填的 `string | undefined`。
+
+两种改法：
+
+```typescript
+interface Profile {
+  id: number;
+  nickname?: string;
+}
+
+// 改法一：直接写 keyof，保持同态
+type Copy = { [K in keyof Profile]: Profile[K] };
+
+// 改法二：写成泛型，键回到 keyof T 的形态
+type Same<T> = { [K in keyof T]: T[K] };
+
+const a: Copy = { id: 1 };
+const b: Same<Profile> = { id: 1 };
+```
+
+</details>
+
+### 预测类型：有没有 `as const`
+
+`Color` 是什么类型？三个赋值里有几个能通过编译？
+
+```typescript
+const palette = { primary: "#185fa5", danger: "#c0392b" };
+type Palette = typeof palette;
+type Color = Palette[keyof Palette];
+
+const a: Color = "#185fa5"; // (1)
+const b: Color = "#ffffff"; // (2)
+const c: Color = "not-a-color"; // (3)
+```
+
+<details>
+<summary>点击查看答案</summary>
+
+`Color` 是 `string`，三行全部通过编译。
+
+`palette` 没有 `as const`，两个值的类型被拓宽成 `string`，`(typeof palette)[keyof typeof palette]` 取出来的是 `string | string`，也就是 `string`。`keyof` 不受影响（键本来就是字面量），受影响的是值。
+
+在对象字面量后面加上 `as const`，`Color` 就变成 `"#185fa5" | "#c0392b"`，(2) 和 (3) 都会报错。
+
+</details>
+
+## 练习
+
+### 练习 1：替代 @overload 的取值函数
+
+将以下 Python 代码转换为 TypeScript，要求只写一个函数签名：
+
+```python
+from typing import Literal, TypedDict, overload
+
+
+class Config(TypedDict):
+    host: str
+    port: int
+    debug: bool
+
+
+DATA: dict[str, object] = {"host": "localhost", "port": 8080, "debug": False}
+
+
+@overload
+def get(key: Literal["host"]) -> str: ...
+@overload
+def get(key: Literal["port"]) -> int: ...
+@overload
+def get(key: Literal["debug"]) -> bool: ...
+def get(key: str) -> object:
+    return DATA[key]
+
+
+port = get("port")
+print(port, type(port).__name__)  # 8080 int
+```
+
+<details>
+<summary>答案</summary>
+
+```typescript
+interface Config {
+  host: string;
+  port: number;
+  debug: boolean;
+}
+
+function get<K extends keyof Config>(config: Config, key: K): Config[K] {
+  return config[key];
+}
+
+const config: Config = { host: "localhost", port: 8080, debug: false };
+
+const host: string = get(config, "host");
+const port: number = get(config, "port");
+console.log(port); // 8080
+
+// @ts-expect-error 键名拼写错误在编译期暴露
+get(config, "hots");
+```
+
+**为什么这么写**：`K extends keyof Config` 把参数限制为三个键之一，`Config[K]` 按键取值。Python 的三条 `@overload` 对应的是同一个签名的三种实例化，不需要逐个枚举。配置项增减时只改 `Config`，函数签名不动。
+
+</details>
+
+### 练习 2：类型安全的事件发射器
+
+下面这个 Python 事件发射器不检查事件名，也不检查载荷类型——`emitter.emit("purchases", ...)` 把事件名拼错了，运行时什么也不会发生。把它改写成 TypeScript，让这两类错误在编译期暴露：
+
+```python
+from collections.abc import Callable
+
+
+class Emitter:
+    def __init__(self) -> None:
+        self._handlers: dict[str, list[Callable[[object], None]]] = {}
+
+    def on(self, event: str, handler: Callable[[object], None]) -> None:
+        self._handlers.setdefault(event, []).append(handler)
+
+    def emit(self, event: str, payload: object) -> None:
+        for handler in self._handlers.get(event, []):
+            handler(payload)
+
+
+emitter = Emitter()
+emitter.on("purchase", lambda order: print("purchase:", order))
+emitter.emit("purchase", {"itemId": "ts-1", "amount": 2})
+emitter.emit("purchases", {})  # 事件名拼错了，运行时静默忽略
+```
+
+<details>
+<summary>答案</summary>
+
+```typescript
+type HandlerMap<Events extends Record<string, unknown>> = {
+  [K in keyof Events]?: Array<(payload: Events[K]) => void>;
+};
+
+function createEmitter<Events extends Record<string, unknown>>() {
+  const handlers: HandlerMap<Events> = {};
+
+  return {
+    on<K extends keyof Events>(event: K, handler: (payload: Events[K]) => void): void {
+      const list: Array<(payload: Events[K]) => void> = handlers[event] ?? [];
+      list.push(handler);
+      handlers[event] = list;
+    },
+    emit<K extends keyof Events>(event: K, payload: Events[K]): void {
+      for (const handler of handlers[event] ?? []) {
+        handler(payload);
+      }
+    },
+  };
+}
+
+const emitter = createEmitter<{
+  login: { userId: string };
+  purchase: { itemId: string; amount: number };
+}>();
+
+emitter.on("purchase", (order) => console.log("purchase:", order.amount));
+emitter.emit("purchase", { itemId: "ts-1", amount: 2 });
+
+// @ts-expect-error 事件名拼写错误
+emitter.on("purchases", () => {});
+// @ts-expect-error 载荷必须匹配事件定义
+emitter.emit("login", { userId: 7 });
+```
+
+**为什么这么写**：
+
+- 事件表作为类型参数 `Events` 传入，处理器表用映射类型 `HandlerMap<Events>` 描述：每个事件对应一组「接收对应载荷」的函数。
+- `on<K extends keyof Events>(event: K, handler: (payload: Events[K]) => void)` 让事件名与处理器参数类型绑定：`K` 一旦由 `event` 推断出来，`handler` 的参数类型随之确定。
+- `emit` 用同样的约束检查载荷。两处拼写与类型错误都在调用处暴露，不需要运行到那一行才发现。
+
+</details>
+
+## 自测清单
+
+- 能说明 `typeof`、`keyof`、索引访问各自取出什么，以及 `as const` 为什么会影响运算结果
+- 能写出映射类型的四种修饰符变换（`?`、`-?`、`readonly`、`-readonly`）
+- 能用 `as` 子句对键改名或过滤，并解释「映射成 `never` 即丢弃」
+- 能说明条件类型何时分布、如何用元组阻止分布，以及它对 `never` 的影响
+- 能在参数、返回值、数组元素、`Promise` 内部四个位置使用 `infer`
+- 能用模板字面量类型生成新的字面量联合，并用 `infer` 拆分字符串
+- 能列出至少三个不该做类型运算的场景（联合爆炸、外部输入、递归过深）
+
+## 面试追问
+
+### 问题 1：条件类型什么时候会分布？怎么阻止？
+
+当被检查的类型是「裸」类型参数——条件左侧只有 `T` 本身——且传入联合类型时，编译器会把联合拆开、逐个成员代入计算，再把结果合并。把 `T` 包进元组或对象即可阻止：
+
+```typescript
+type Distribute<T> = T extends string ? "text" : "other";
+type Whole<T> = [T] extends [string] ? "text" : "other";
+
+type D = Distribute<string | number>; // "text" | "other"
+type W = Whole<string | number>; // "other"
+
+const d: D = "text";
+const w: W = "other";
+```
+
+`Exclude`、`Extract` 这类内置工具类型依赖分布来逐个过滤联合成员；`IsNever` 这类判断则必须阻止分布才能得到 `true`。
+
+### 问题 2：`[T] extends [never]` 为什么能判断 never？
+
+```typescript
+type IsNever<T> = [T] extends [never] ? true : false;
+```
+
+`never` 是空联合。写成 `T extends never` 时，条件类型会对 `T` 分布——空联合没有成员可代入，整个表达式直接得到 `never`，两个分支都走不到。包进元组后 `T` 不再是裸的，`[never]` 被当成整体与 `[never]` 比较，才能得到 `true`。
+
+### 问题 3：`keyof typeof obj` 做了什么？
+
+两步运算：`typeof obj` 取出对象的类型，`keyof` 取出它的键的联合。配合 `as const` 可以得到一组常量的精确类型：
+
+```typescript
+const colors = { primary: "#185fa5", danger: "#c0392b" } as const;
+
+type ColorName = keyof typeof colors; // "primary" | "danger"
+type ColorValue = (typeof colors)[ColorName]; // "#185fa5" | "#c0392b"
+
+const name: ColorName = "danger";
+const value: ColorValue = "#c0392b";
+```
+
+这是把「运行时的常量表」和「编译期的类型」绑定的标准做法：改了常量表，用到它的类型自动更新。Python 没有对应的写法，常量表和 `Literal` 类型要分别维护。
+
+### 问题 4：`Pick` 和 `Omit` 是怎么实现的？
+
+```typescript
+type MyPick<T, K extends keyof T> = { [P in K]: T[P] };
+type MyExclude<U, C> = U extends C ? never : U;
+type MyOmit<T, K extends PropertyKey> = MyPick<T, MyExclude<keyof T, K>>;
+
+interface Article {
+  id: number;
+  title: string;
+  body: string;
+}
+
+type Preview = MyOmit<Article, "body">; // { id: number; title: string }
+type TitleOnly = MyPick<Article, "title">; // { title: string }
+
+const preview: Preview = { id: 1, title: "泛型" };
+const titleOnly: TitleOnly = { title: "泛型" };
+```
+
+`Pick` 是最简单的映射类型；`Omit` 先用 `Exclude`（依赖分布）从键的联合里去掉指定的键，再交给 `Pick`。两者都是二十个字符以内的小类型，组合起来覆盖了大量日常需求。
+
+### 问题 5：模板字面量类型能校验运行时的字符串吗？
+
+不能。它只对**编译期已知的字面量**生效：
+
+```typescript
+type Port = `${number}`;
+
+const literal: Port = "8080"; // 可以检查：字面量已知
+const fromUser: string = "8080"; // 运行时才知道的值
+// @ts-expect-error 外部输入是 string，编译器不知道它是不是数字
+const unchecked: Port = fromUser;
+```
+
+第三行报错是在提示「这里需要运行时校验」。模板字面量类型的真正用途是约束字面量联合——事件名、CSS 属性名、API 路径这类取值范围已知的东西——而不是解析用户输入。
+
+### 问题 6：什么时候不应该做类型运算？
+
+三条经验：
+
+- **组合数失控**：模板字面量对联合做笛卡尔积，上千种组合就会拖慢类型检查，十万种直接报错。此时改用 `${number}` 这类模式，或把校验放到运行时。
+- **输入来自外部**：网络响应、用户输入、环境变量的类型只能是 `string` 或 `unknown`，类型运算猜不出它们的结构，应该交给类型守卫或校验库。
+- **读的人看不懂**：类型报错信息会原样展示整个展开过程。一个十行的递归类型出错时，报错可能上百行。写得出不等于该写——能用一个显式接口或一次函数调用解决的，不要放进类型层。
+
+衡量标准与写运行时代码相同：能否在合理成本内把错误拦在编译期。做不到，就退回运行时。
+
+---
+
+**练一练：** [完成「类型编程」测验](../../../practice/quiz/#类型编程测验)

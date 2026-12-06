@@ -1123,6 +1123,137 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
         },
       ],
     },
+    {
+      question: "下面哪个函数的类型参数是多余的，去掉换成联合类型后签名没有任何损失？",
+      options: [
+        {
+          text: "function fmt<T extends string | number>(value: T): string",
+          correct: true,
+          explanation:
+            "T 只在参数位置出现一次，返回值是 string，用不到实参的类型；写成 value: string | number 完全等价",
+        },
+        {
+          text: "function first<T>(items: T[]): T",
+          correct: false,
+          explanation: "返回类型就是 T，实参的类型必须被带到输出，类型参数不可省",
+        },
+        {
+          text: "function pick<T, K extends keyof T>(obj: T, key: K): T[K]",
+          correct: false,
+          explanation: "返回类型 T[K] 依赖两个类型参数，类型参数不可省",
+        },
+        {
+          text: "function wrap<T>(value: T): { value: T }",
+          correct: false,
+          explanation: "返回值里 value 属性的类型是 T，类型参数不可省",
+        },
+      ],
+    },
+    {
+      question: "类型擦除之后，下面哪段代码仍能通过编译？",
+      options: [
+        {
+          text: "function make<T>(): T { return new T(); }",
+          correct: false,
+          explanation: "T 只是类型，编译后不存在，不能当作构造函数来实例化",
+        },
+        {
+          text: "function is<T>(value: unknown): boolean { return value instanceof T; }",
+          correct: false,
+          explanation: "instanceof 需要右值，而 T 不是值；会报“T only refers to a type”",
+        },
+        {
+          text: "function is<T>(value: unknown, ctor: new () => T): boolean { return value instanceof ctor; }",
+          correct: true,
+          explanation: "构造函数作为普通参数（值）传进来，运行时才有东西可供 instanceof 判断",
+        },
+        {
+          text: "function name<T>(): string { return typeof T; }",
+          correct: false,
+          explanation: "typeof 也需要值；类型参数在运行时不存在",
+        },
+      ],
+    },
+    {
+      question:
+        '对于 function get<T, K extends keyof T>(obj: T, key: K): T[K]，调用 get({ id: 1, name: "Ada" }, "name") 的返回类型是？',
+      options: [
+        {
+          text: "string",
+          correct: true,
+          explanation: 'K 推断为字面量类型 "name"，T[K] 随之解析为 name 属性的类型 string',
+        },
+        {
+          text: "T[K]",
+          correct: false,
+          explanation: "T[K] 是类型层面的表达式，调用时会被解析成具体类型，不会原样留在结果里",
+        },
+        {
+          text: "string | number",
+          correct: false,
+          explanation: '只有键本身是联合类型（如 "id" | "name"）时，T[K] 才会是联合',
+        },
+        {
+          text: "unknown",
+          correct: false,
+          explanation: "有 K extends keyof T 的约束，返回类型是精确的属性类型，不需要 unknown 兜底",
+        },
+      ],
+    },
+    {
+      question:
+        "已知 class Dog extends Animal，变量 dogs 的类型是 Dog[]。对于 const animals: Animal[] = dogs，下面哪项正确？",
+      options: [
+        {
+          text: "编译通过；但往 animals 里 push(new Animal()) 会污染 dogs，之后调用 dogs[i].bark() 可能在运行时崩溃",
+          correct: true,
+          explanation:
+            "数组按协变处理，Dog[] 可以赋给 Animal[]；这是 TypeScript 有意保留的不安全点",
+        },
+        {
+          text: "编译报错：数组是不变的，Dog[] 不能赋给 Animal[]",
+          correct: false,
+          explanation: "这是 Python 的规则（list 不变）；TypeScript 的数组是协变的，赋值合法",
+        },
+        {
+          text: "编译通过且完全安全，编译器会跟踪每个元素的真实类型",
+          correct: false,
+          explanation: "类型检查只看静态类型，不会跟踪数组里单个元素的真实类型",
+        },
+        {
+          text: "只有关闭 strict 才能编译通过",
+          correct: false,
+          explanation: "数组协变与 strict 无关，strict 模式下同样合法；改用 readonly Dog[] 才安全",
+        },
+      ],
+    },
+    {
+      question: 'Python 的 TypeVar("T", covariant=True) 在 TypeScript 里的对应写法是？',
+      options: [
+        {
+          text: "没有对应的声明语法：TypeScript 按成员结构自动推导可变性",
+          correct: true,
+          explanation:
+            "TypeScript 不要求（也不提供）带强制力的可变性声明；是否允许赋值由成员的结构决定",
+        },
+        {
+          text: "interface Box<out T>——与 Python 的声明完全等价",
+          correct: false,
+          explanation:
+            "in / out 标注只是给编译器的提示，不改变检查规则，也不会像 Python 检查器那样拒绝不安全的用法",
+        },
+        {
+          text: "type Box<covariant T> = ...",
+          correct: false,
+          explanation: "没有 covariant 关键字；可变性标注用的是 out / in",
+        },
+        {
+          text: "function feed<T extends covariant Animal>()",
+          correct: false,
+          explanation: "extends 后面只能是类型约束，不能写可变性修饰",
+        },
+      ],
+    },
   ],
   // Advanced: 类型守卫
   typeGuards: [
@@ -1221,6 +1352,254 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
         { text: "函数 T 的参数类型", correct: false, explanation: "Parameters<T> 获取参数类型" },
         { text: "类型 T 的所有属性", correct: false, explanation: "keyof T 获取属性键" },
         { text: "函数 T 的函数名", correct: false, explanation: "不是获取函数名" },
+      ],
+    },
+  ],
+  // Advanced: 类型编程
+  typeProgramming: [
+    {
+      question: "对于 interface User { id: number; name: string }，keyof User 的结果是？",
+      options: [
+        {
+          text: '"id" | "name"',
+          correct: true,
+          explanation: "keyof 取出对象类型的所有键，组成字符串字面量的联合类型",
+        },
+        {
+          text: '("id" | "name")[]',
+          correct: false,
+          explanation: "keyof 的结果是联合类型，不是数组",
+        },
+        {
+          text: "number | string",
+          correct: false,
+          explanation: "这是值类型的联合，对应的是 User[keyof User]；keyof 取的是键",
+        },
+        {
+          text: "string",
+          correct: false,
+          explanation: "键名是字面量类型，不会被拓宽成 string",
+        },
+      ],
+    },
+    {
+      question: 'const obj = { theme: "dark" } 没有 as const，(typeof obj)["theme"] 的类型是？',
+      options: [
+        {
+          text: "string",
+          correct: true,
+          explanation:
+            '对象字面量的值会被拓宽："dark" 变成 string。加上 as const 才能保留字面量类型 "dark"',
+        },
+        { text: '"dark"', correct: false, explanation: "没有 as const 时字面量会被拓宽成 string" },
+        {
+          text: "unknown",
+          correct: false,
+          explanation: "typeof 总能取到精确的结构，只是值类型被拓宽了，不会是 unknown",
+        },
+        {
+          text: "undefined",
+          correct: false,
+          explanation: "属性存在且有值，不会是 undefined",
+        },
+      ],
+    },
+    {
+      question: "映射类型 { [K in keyof T]?: T[K] } 等价于哪个内置工具类型？",
+      options: [
+        {
+          text: "Partial<T>",
+          correct: true,
+          explanation: "给每个属性加 ?，也就是全部变为可选，正是 Partial 的定义",
+        },
+        {
+          text: "Required<T>",
+          correct: false,
+          explanation: "Required 的写法是 { [K in keyof T]-?: T[K] }，-? 是去掉可选",
+        },
+        {
+          text: "Readonly<T>",
+          correct: false,
+          explanation: "Readonly 的写法是 { readonly [K in keyof T]: T[K] }",
+        },
+        {
+          text: "Pick<T, K>",
+          correct: false,
+          explanation: "Pick 是 { [P in K]: T[P] }，挑出部分键，不改变可选性",
+        },
+      ],
+    },
+    {
+      question: 'type R<T> = T extends string ? "s" : "n"，那么 R<string | number> 的结果是？',
+      options: [
+        {
+          text: '"s" | "n"',
+          correct: true,
+          explanation:
+            'T 是裸类型参数，联合类型会被拆开逐个代入：string 得到 "s"，number 得到 "n"，再合并',
+        },
+        {
+          text: '"n"',
+          correct: false,
+          explanation:
+            '把联合当整体判断（string | number 不能赋给 string）才会得到 "n"，但裸 T 会分布',
+        },
+        {
+          text: '"s"',
+          correct: false,
+          explanation: "number 不满足 extends string，不会全部得到 s",
+        },
+        {
+          text: "never",
+          correct: false,
+          explanation: "只有空联合 never 被分布时才会得到 never；这里有成员可以代入",
+        },
+      ],
+    },
+    {
+      question: "想让联合类型作为整体参与条件判断、不被逐个成员分布，应该怎么写？",
+      options: [
+        {
+          text: "[T] extends [string] ? A : B",
+          correct: true,
+          explanation: "把 T 包进元组，条件左侧就不再是裸的类型参数，分布被阻止",
+        },
+        {
+          text: "T extends [string] ? A : B",
+          correct: false,
+          explanation: "这改变了判断内容，T 仍然是裸的",
+        },
+        {
+          text: "T extends string ? A : never",
+          correct: false,
+          explanation: "结果分支写成 never 不影响是否分布",
+        },
+        {
+          text: "keyof T extends string ? A : B",
+          correct: false,
+          explanation: "判断对象变成了 keyof T，语义完全不同",
+        },
+      ],
+    },
+    {
+      question: "type IsNever<T> = T extends never ? true : false，IsNever<never> 的结果是？",
+      options: [
+        {
+          text: "never",
+          correct: true,
+          explanation:
+            "never 是空联合，分布时没有成员可代入，整个表达式的结果就是 never，两个分支都走不到",
+        },
+        {
+          text: "true",
+          correct: false,
+          explanation: "写成 [T] extends [never] 才能得到 true；裸写法不会进入 true 分支",
+        },
+        { text: "false", correct: false, explanation: "两个分支都走不到，结果不是 false" },
+        { text: "编译报错", correct: false, explanation: "写法是合法的，只是结果不如预期" },
+      ],
+    },
+    {
+      question: "映射类型 { [K in keyof T as T[K] extends string ? K : never]: T[K] } 的作用是？",
+      options: [
+        {
+          text: "只保留值类型为 string 的键",
+          correct: true,
+          explanation: "不满足条件的键被映射成 never，映射成 never 的键会被丢弃",
+        },
+        {
+          text: "只保留键名本身是 string 类型的键",
+          correct: false,
+          explanation: "判断的是值类型 T[K]，不是键；排除非字符串键用的是 keyof T & string",
+        },
+        {
+          text: "把所有属性的值都变成 string",
+          correct: false,
+          explanation: "值类型 T[K] 原样保留，没有发生转换",
+        },
+        {
+          text: "删除所有值类型为 string 的键",
+          correct: false,
+          explanation: "条件写反了；删除的写法是 T[K] extends string ? never : K",
+        },
+      ],
+    },
+    {
+      question: "下面四行都与模板字面量类型有关，哪一行能通过编译？",
+      options: [
+        {
+          text: 'type Handler = `on${Capitalize<"click">}`',
+          correct: true,
+          explanation:
+            '占位符里是字符串字面量联合，Capitalize 是内置的大小写工具，结果为 "onClick"',
+        },
+        {
+          text: "type List = `${string[]}`",
+          correct: false,
+          explanation:
+            "占位符只能是 string、number、bigint、boolean、null、undefined，数组类型不行",
+        },
+        {
+          text: 'type Upper = UPPERCASE<"abc">',
+          correct: false,
+          explanation:
+            "内置类型叫 Uppercase，大小写必须一致；UPPERCASE 是运行时函数 String.prototype.toUpperCase 的联想",
+        },
+        {
+          text: 'type Len = `${"abc"}`.length',
+          correct: false,
+          explanation: "模板字面量类型是类型，不能像值那样取属性；需要长度得用递归类型去数",
+        },
+      ],
+    },
+    {
+      question: "关于 infer，下面哪项说法是正确的？",
+      options: [
+        {
+          text: "只能出现在条件类型的 extends 右侧",
+          correct: true,
+          explanation: "infer 用来标出「要取出的位置」，写在别的位置会报错",
+        },
+        {
+          text: "可以出现在任意类型表达式中，用来声明新的类型变量",
+          correct: false,
+          explanation: "声明类型变量用的是类型参数 <T>；infer 只在条件类型的 extends 右侧有意义",
+        },
+        {
+          text: "只能用在映射类型的键位置",
+          correct: false,
+          explanation: "映射类型用的是 in 与 as，不是 infer",
+        },
+        {
+          text: "只能出现在函数的参数位置",
+          correct: false,
+          explanation: "参数、返回值、数组元素、Promise 内部都可以，位置很灵活",
+        },
+      ],
+    },
+    {
+      question: "模板字面量类型适合用来做什么？",
+      options: [
+        {
+          text: "约束编译期已知的字符串字面量联合，例如事件名、CSS 属性名、API 路径",
+          correct: true,
+          explanation: "它只在类型层面做字面量的拼接与解析，取值范围必须是编译期已知的",
+        },
+        {
+          text: "校验运行时用户输入的任意字符串",
+          correct: false,
+          explanation: "运行时输入的类型只是 string，类型运算猜不出内容；校验要靠类型守卫或校验库",
+        },
+        {
+          text: "在运行时拼接字符串",
+          correct: false,
+          explanation: "类型在编译后被擦除，运行时拼字符串用模板字符串",
+        },
+        {
+          text: "把字符串自动转换成 number 类型的值",
+          correct: false,
+          explanation: "类型运算只影响类型，不会转换运行时的值",
+        },
       ],
     },
   ],
