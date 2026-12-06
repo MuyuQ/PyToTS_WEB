@@ -48,6 +48,25 @@ describe("content-lint", () => {
     expect(issues).toEqual([]);
   });
 
+  it("工具输出的结尾标记被抄进正文应报错，正文里的普通括号说明不受影响", () => {
+    const page = (body: string) => `---\ntitle: t\nkind: page\n---\n${body}\n`;
+    expect(
+      lintLines("a.mdx", page("正文\n\n(End of file - total 73 lines)")).some((m) =>
+        m.includes("工具输出残留")
+      )
+    ).toBe(true);
+    expect(
+      lintLines("a.mdx", page("(The file to modify was not found)")).some((m) =>
+        m.includes("工具输出残留")
+      )
+    ).toBe(true);
+    expect(
+      lintLines("a.mdx", page("（整除与取余见下表）\n(see the table below)")).filter((m) =>
+        m.includes("工具输出残留")
+      )
+    ).toEqual([]);
+  });
+
   it("课程缺练一练或自测清单应报错（真实路径）", () => {
     const issues = lintLines(
       "src/content/docs/paths/foundation/x.mdx",

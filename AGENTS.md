@@ -56,6 +56,8 @@ Python to TypeScript 双语学习站点。基于 Astro + Starlight 构建的静�
 - **链接规范**: 内容内部链接必须使用相对路径（站点部署在 `/PyToTS_WEB/` 子路径，根相对链接会 404，由 `npm run linkcheck` 在构建产物上强制校验）
 - **高亮与提示**: 提示/答案要点使用 `:::note` / `:::tip` aside，不要自定义彩色块
 - **双语对照**: 直接相邻且短小（≤20 行、单行 ≤48 字符）的 Python→TypeScript 代码对使用 `CodeCompare` 组件（`import CodeCompare from "../../../../components/CodeCompare.astro"`，注意相对深度；超限由 `npm run lint:content` 强制）；长代码保持上下排列，依赖代码块语言徽标
+- **卡片图标**: `Card` 的 `icon` 只能取 Starlight 内置图标名（`puzzle`、`code-branch`、`clock` 等）或 `seti:` 文件图标（`seti:typescript`、`seti:python`）；写错的名字构建不报错，页面上渲染成空白方块（由 `tests/a11y/dist.test.ts` 的空 svg 检查强制）
+- **正文干净**: 工具输出的结尾标记（如 `(End of file - total 73 lines)`）不能被抄进文件，会原样渲染到页面上（由 `npm run lint:content` 强制）
 
 ### 代码示例
 
