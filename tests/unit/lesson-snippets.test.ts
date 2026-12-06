@@ -17,6 +17,7 @@ import { extractSnippets, lintSnippets, typecheckSnippets } from "../../scripts/
 
 const GUARDED_LESSONS = [
   "foundation/variables",
+  "foundation/control-flow",
   "migration/types",
   "migration/generators",
   "advanced/generics",

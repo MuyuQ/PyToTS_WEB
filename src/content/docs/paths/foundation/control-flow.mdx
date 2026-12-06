@@ -4,287 +4,840 @@ kind: lesson
 level: foundation
 topic: control-flow
 difficulty: easy
-prerequisites: ["variables"]
-python_tags: ["if", "else", "elif", "for", "while"]
-ts_tags: ["if", "else", "switch", "for", "while"]
-description: 掌握 Python 和 TypeScript 的条件与循环语法差异
+prerequisites: ["variables", "functions-basics"]
+python_tags: ["if", "elif", "else", "for", "while", "match", "break", "continue"]
+ts_tags: ["if", "else", "switch", "for", "while", "for-of", "for-in", "ternary"]
+description: 从 Python 的 if、for、while 过渡到 TypeScript，重点讲清真值判断、switch 的穿透与穷尽检查、for...of 与 for...in 这些「看起来一样、行为不同」的地方
 sidebar:
   order: 3
 ---
 
-## 为什么这个很重要
+import CodeCompare from "../../../../components/CodeCompare.astro";
 
-你在 Python 里写了多年的 `elif`，转到 TypeScript 后顺手敲了：
+## 场景与问题
+
+把 Python 的条件原样抄进 TypeScript，结果可能和预期相反：
 
 ```typescript
-if (score >= 90) {
-  grade = "A";
-} elif (score >= 80) {  // ❌ 编译器报错！
-  grade = "B";
-}
+const score = 95;
+const scores: number[] = [];
+
+// @ts-expect-error 这不是区间判断：先算 0 < score 得到 true，再拿 true 与 10 比较
+console.log(0 < score < 10); // true
+console.log(Boolean(scores)); // true
 ```
 
-编译器冷冷地告诉你：`Unexpected keyword 'elif'`。
-
-或者更隐蔽的问题：你在 `switch` 语句里忘了 `break`，结果一个 case 穿透到另一个，订单状态判断全乱套了。
-
-控制流是编程的基础，但 Python 和 TypeScript 的"风格"差异很大。Python 像是走简约路线的北欧设计，TypeScript 更像功能齐全的瑞士军刀。理解这些差异，能让你少踩很多坑。
-
----
-
-## 核心概念
-
-**if-else 链** 就像高速公路的 **分岔路口**：每个路口做一个决定，走哪条路取决于你的目的地（条件）。
-
-**switch 语句** 就像 **自动售货机**：按哪个按钮（case），出哪个商品。但有个陷阱——如果按钮坏了没弹回（忘记 break），会连续掉出好几个商品（穿透）。
-
-**for 循环** 就像 **跑步机**：设定好圈数（循环次数），一圈圈跑，跑完停机。Python 的 `for x in list` 是"自动计数"模式，TypeScript 则可以手动控制速度和步幅。
-
----
-
-## 代码对比
-
-### Python 回顾
+对应的 Python 代码：
 
 ```python
-# 条件语句 - 缩进决定代码块
-score = 85
+score = 95
+scores: list[int] = []
 
-if score >= 90:
-    grade = "A"
-elif score >= 80:
-    grade = "B"
-elif score >= 70:
-    grade = "C"
-else:
-    grade = "D"
-
-# for 循环遍历 - 简洁优雅
-fruits = ["apple", "banana", "cherry"]
-for fruit in fruits:
-    print(fruit)
-
-# while 循环
-count = 0
-while count < 5:
-    print(count)
-    count += 1
-
-# 列表推导式（Python 特有，超级好用）
-squares = [x**2 for x in range(10)]
+print(0 < score < 10)  # False
+print(bool(scores))  # False
 ```
 
-### TypeScript 等价写法
+- 第一行：Python 的链式比较等价于 `0 < score and score < 10`，是区间判断。JavaScript 把它拆成两步：`0 < score` 得到 `true`，转成数字 `1` 后再与 `10` 比较，所以结果恒为 `true`。编译器会直接报错，不会悄悄算错。
+- 第二行：空数组在 Python 里是假值，在 JavaScript 里是真值，编译器对此没有任何提示。
+
+条件与循环的语法两门语言大体对应，差别集中在三处：条件怎样算真假、`switch` 怎样执行、循环遍历的是什么。这一课先把写法对应起来，再把行为不一致的地方逐个讲清楚。
+
+:::note[示例里的 `@ts-expect-error`]
+故意写错的行上方会有 `// @ts-expect-error`。它告诉编译器「下一行是有意写错的」，示例因此可以原样粘贴；而一旦那一行不再报错，这条注释自己反而会报错——示例不会悄悄过期。
+:::
+
+## 核心概念：写法对照
+
+| Python                    | TypeScript                    | 说明                              |
+| ------------------------- | ----------------------------- | --------------------------------- |
+| `if` / `elif` / `else`    | `if` / `else if` / `else`     | `elif` 写成两个词                 |
+| `a if cond else b`        | `cond ? a : b`                | 条件表达式的条件放在最前面        |
+| `and` / `or` / `not`      | `&&` / `\|\|` / `!`           | 前两个返回操作数本身              |
+| `match` / `case`（3.10+） | `switch` / `case`             | `switch` 只按值比较，没有结构匹配 |
+| `for x in xs`             | `for (const x of xs)`         | 遍历值                            |
+| `for k in d`              | `for (const k in d)`          | 遍历键                            |
+| `for i in range(n)`       | `for (let i = 0; i < n; i++)` | 没有内置的 `range`                |
+| `while`                   | `while`、`do...while`         | `do...while` 至少执行一次         |
+| `break` / `continue`      | `break` / `continue`          | 含义相同                          |
+| `for ... else`            | 无                            | 改用 `find`、`some` 或标志变量    |
+| `pass`                    | 空的花括号 `{}`               | 占位                              |
+
+前面三行是条件，后面几行是循环。每一行的用法与差异，下面逐个展开。
+
+## Python 回顾
+
+### 1. 条件：链式比较与条件表达式
+
+```python
+score = 85
+
+print(0 <= score <= 100)  # True：等价于 0 <= score and score <= 100
+print("A" if score >= 90 else "B")  # B
+print("A" if score >= 90 else "B" if score >= 80 else "C")  # B
+print(0 or "default", "yes" and 1, not "")  # default 1 True
+```
+
+条件表达式把条件写在中间：`"A" if score >= 90 else "B"` 读作「`score >= 90` 时取 `"A"`，否则取 `"B"`」。`and` 与 `or` 返回的是操作数本身，不是布尔值：`0 or "default"` 得到 `"default"`，`"yes" and 1` 得到 `1`。TypeScript 的 `||` 与 `&&` 也是这样。
+
+### 2. `match`：按结构分支
+
+```python
+command = "go 10"
+
+match command.split():
+    case ["go", distance]:
+        print(f"前进 {distance}")
+    case [action]:
+        print(f"执行 {action}")
+    case _:
+        print("无法识别")
+```
+
+Python 3.10 加入的 `match` 做的是结构匹配：`case ["go", distance]` 在检查形状的同时完成了解构，`case _` 相当于「其余情况」。每个分支执行完自动结束，不会落到下一个 `case`。
+
+### 3. 循环：`for` 遍历一切可迭代对象
+
+```python
+fruits = ["apple", "banana", "cherry"]
+
+for fruit in fruits:
+    print(fruit)
+for index, fruit in enumerate(fruits):
+    print(index, fruit)
+for char in "ab":
+    print(char)
+
+print([x**2 for x in range(1, 4)])  # [1, 4, 9]
+print(list(range(5, 0, -1)))  # [5, 4, 3, 2, 1]
+```
+
+### 4. 循环的辅助：`break`、`continue` 与 `else`
+
+```python
+scores = [85, 92, 78]
+
+for score in scores:
+    if score < 90:
+        continue
+    print("达到 90", score)
+
+for score in scores:
+    if score > 90:
+        print("找到", score)
+        break
+else:
+    print("没有大于 90 的分数")
+
+count = 0
+while count < 3:
+    count += 1
+else:
+    print("循环正常结束", count)
+```
+
+`for` 与 `while` 后面的 `else` 只在循环没有被 `break` 打断时执行，常用来处理「找遍了也没找到」。TypeScript 没有对应的语法。
+
+## TypeScript 等价写法
+
+### 1. 条件：`if` / `else if` / `else` 与三元运算符
 
 ```typescript
-// 条件语句 - 花括号决定代码块
-const score: number = 85;
+const score = 85;
 let grade: string;
 
 if (score >= 90) {
   grade = "A";
 } else if (score >= 80) {
-  // 注意：是 else if，不是 elif！
-  grade = "B";
-} else if (score >= 70) {
-  grade = "C";
+  grade = "B"; // Python 的 elif 在这里写作 else if
 } else {
-  grade = "D";
+  grade = "C";
 }
 
-// switch 语句 - Python 没有原生支持
-const day: number = 1;
-let dayName: string;
+console.log(grade); // B
+```
+
+Python 的条件表达式对应三元运算符：
+
+<CodeCompare
+  py={`score = 85
+grade = "A" if score >= 90 else "B"
+print(grade)  # B`}
+  ts={`const score = 85;
+const grade = score >= 90 ? "A" : "B";
+console.log(grade); // B`}
+  caption="条件表达式：Python 把条件放在中间，TypeScript 把条件放在最前面"
+/>
+
+三元运算符可以嵌套，靠右结合：
+
+```typescript
+function toGrade(score: number): string {
+  return score >= 90 ? "A" : score >= 80 ? "B" : "C";
+}
+
+console.log(toGrade(95), toGrade(85), toGrade(70)); // A B C
+```
+
+从左往右读：`score >= 90` 时取 `"A"`，否则再看 `score >= 80`。分支再多就不好读了，改用 `if` / `else if`。Python 用 `pass` 给空分支占位，TypeScript 写一对空的花括号即可：
+
+```typescript
+const score = 85;
+
+if (score < 0) {
+  // 负数暂时不处理
+}
+```
+
+### 2. 逻辑运算符：`&&`、`||`、`!` 与 `??`
+
+```typescript
+const name: string = "";
+const count: number | undefined = undefined;
+
+console.log(name || "anonymous", count ?? 0); // anonymous 0
+console.log(!name, name ? "非空" : "空"); // true 空
+```
+
+| Python                      | TypeScript | 返回值                                          |
+| --------------------------- | ---------- | ----------------------------------------------- |
+| `x and y`                   | `x && y`   | `x` 为假则 `x`，否则 `y`                        |
+| `x or y`                    | `x \|\| y` | `x` 为真则 `x`，否则 `y`                        |
+| `x if x is not None else y` | `x ?? y`   | `x` 是 `null` 或 `undefined` 时取 `y`，否则 `x` |
+| `not x`                     | `!x`       | 布尔值                                          |
+
+`??` 只认两个空值，`||` 则把 `0`、`""` 也当成假：
+
+```typescript
+const retries = 0;
+const limit: number | undefined = undefined;
+
+console.log(retries || 3, retries ?? 3); // 3 0
+console.log(limit ?? 3); // 3
+```
+
+Python 的 `or` 与 `||` 行为一致。所以「`0` 也是有效值」的场合，Python 要写成 `x if x is not None else y`，TypeScript 写 `x ?? y`。
+
+`??` 不能和 `||`、`&&` 直接混用：`count ?? 0 || 10` 是语法错误，编译器报 TS5076。必须加括号说明先算哪一个，括号的位置不同，结果也不同：
+
+```typescript
+const count: number | null = 0;
+
+console.log((count ?? 0) || 10, count ?? (0 || 10)); // 10 0
+```
+
+空容器在 JavaScript 里是真值，不会被 `||` 替换成兜底值：
+
+```typescript
+const items: number[] = [];
+
+console.log(items || "fallback"); // []：空数组是真值
+console.log(items.length || "空"); // 空
+```
+
+### 3. `switch`：按值分支
+
+```typescript
+const day: number = 6;
+let kind: string;
 
 switch (day) {
-  case 1:
-    dayName = "Monday";
-    break; // 重要！别忘了 break
-  case 2:
-    dayName = "Tuesday";
+  case 6:
+  case 7: // 两个 case 中间没有语句，表示共用同一段代码
+    kind = "weekend";
     break;
   default:
-    dayName = "Unknown";
+    kind = "weekday";
+    break;
 }
 
-// for...of 循环（类似 Python 的 for）
-const fruits: string[] = ["apple", "banana", "cherry"];
+console.log(kind); // weekend
+```
+
+三条规则：
+
+- 比较时不做类型转换，规则与 `===` 相同：`case 1:` 匹配不上字符串 `"1"`。
+- 匹配到的 `case` 从那里开始执行，直到遇见 `break`、`return` 或 `throw`，或者 `switch` 结束。没有这些结尾就接着执行下一个 `case`，这叫**穿透**。
+- `default` 可以放在任何位置，所有 `case` 都不匹配时执行。
+
+示例里写的是 `const day: number = 6`，而不是 `const day = 6`。后者推断出的类型是字面量 `6`，编译器会发现别的 `case` 永远匹配不上：
+
+```typescript expect-error
+const day = 6;
+
+switch (day) {
+  case 6:
+    console.log("weekend");
+    break;
+  case 7: // TS2678：day 的类型是 6，这个分支永远匹配不上
+    console.log("weekend");
+    break;
+}
+```
+
+按多个值分支时，给变量标注更宽的类型。字面量类型与类型放宽的规则见[类型系统对比](../../migration/types/)。
+
+条件是区间判断时，可以按 `true` 分支：
+
+```typescript
+const score = 85;
+
+switch (true) {
+  case score >= 90:
+    console.log("A");
+    break;
+  case score >= 80:
+    console.log("B");
+    break;
+  default:
+    console.log("C");
+}
+```
+
+这只是 `switch` 的普通用法，不是新语法，效果等同于 `if` / `else if`。
+
+### 4. 穷尽检查：让编译器找出漏掉的分支
+
+`switch` 配合联合类型与 `never`，可以检查有没有漏掉某个取值：
+
+```typescript
+type Status = "pending" | "paid" | "refunded";
+
+function label(status: Status): string {
+  switch (status) {
+    case "pending":
+      return "待支付";
+    case "paid":
+      return "已支付";
+    case "refunded":
+      return "已退款";
+    default: {
+      // 全部分支都写了时，能走到这里的 status 类型是 never
+      const remaining: never = status;
+      return remaining;
+    }
+  }
+}
+
+console.log(label("paid")); // 已支付
+```
+
+每个分支都用 `return` 结尾，不存在穿透问题。以后给 `Status` 加了新成员却忘了写分支：
+
+```typescript expect-error
+type Status = "pending" | "paid" | "refunded" | "cancelled";
+
+function label(status: Status): string {
+  switch (status) {
+    case "pending":
+      return "待支付";
+    case "paid":
+      return "已支付";
+    case "refunded":
+      return "已退款";
+    default: {
+      const remaining: never = status; // TS2322：'"cancelled"' 不能赋给 never
+      return remaining;
+    }
+  }
+}
+```
+
+编译器报 TS2322，并列出漏掉的成员。Python 的 `match` 自身不做这种检查，mypy 要靠 `assert_never`，写法见[类型守卫与收窄](../../advanced/type-guards/)。
+
+### 5. `for...of`：对应 Python 的 `for x in xs`
+
+```typescript
+const fruits = ["apple", "banana", "cherry"];
+
 for (const fruit of fruits) {
   console.log(fruit);
 }
 
-// 传统 for 循环（Python 需要用 range）
+for (const [index, fruit] of fruits.entries()) {
+  console.log(`${index}: ${fruit}`);
+}
+
+for (const char of "ab") {
+  console.log(char);
+}
+```
+
+`for...of` 遍历值，和 Python 的 `for x in xs` 一样适用于数组、字符串、`Map`、`Set`。`enumerate` 对应数组的 `entries()`。Python 的 `for k, v in d.items()` 对应 `Object.entries`；`Map` 本身就可以直接遍历：
+
+```typescript
+const stock = { apple: 3, banana: 0 };
+
+for (const [name, count] of Object.entries(stock)) {
+  console.log(name, count);
+}
+
+const totals = new Map<string, number>([["apple", 3]]);
+
+for (const [name, count] of totals) {
+  console.log(name, count);
+}
+```
+
+### 6. 计数循环：没有 `range`，用三段式 `for`
+
+```typescript
 for (let i = 0; i < 5; i++) {
   console.log(i);
 }
 
-// while 循环 - 几乎一样
-let count = 0;
-while (count < 5) {
-  console.log(count);
-  count++;
+for (let i = 5; i > 0; i--) {
+  console.log(i);
 }
-
-// forEach 方法
-fruits.forEach((fruit, index) => {
-  console.log(`${index}: ${fruit}`);
-});
-
-// map 方法（类似列表推导式）
-const numbers: number[] = [1, 2, 3, 4, 5];
-const squares: number[] = numbers.map((x) => x * x);
 ```
 
----
+括号里的三段依次是初始化、继续条件和每轮结束后的操作。`i++` 即 `i += 1`。常见的 `range` 写法对应如下：
 
-## 语法速查表
+| Python            | TypeScript                        |
+| ----------------- | --------------------------------- |
+| `range(5)`        | `for (let i = 0; i < 5; i++)`     |
+| `range(1, 11)`    | `for (let i = 1; i <= 10; i++)`   |
+| `range(5, 0, -1)` | `for (let i = 5; i > 0; i--)`     |
+| `range(0, 10, 3)` | `for (let i = 0; i < 10; i += 3)` |
 
-| 特性     | Python                       | TypeScript                   |
-| -------- | ---------------------------- | ---------------------------- |
-| 代码块   | 缩进                         | 花括号 `{}`                  |
-| 条件括号 | 可选                         | 必需                         |
-| else if  | `elif`                       | `else if`（两个词）          |
-| Switch   | 无原生（用字典）             | 有 `switch`                  |
-| 遍历数组 | `for x in arr`               | `for (const x of arr)`       |
-| 遍历索引 | `for i, x in enumerate(arr)` | `arr.forEach((x, i) => ...)` |
+循环变量只在循环内有效。列表推导式 `[x**2 for x in range(5)]` 对应数组的 `map` 等方法，见[数据结构](../data-structures/)。
 
----
-
-## 常见陷阱
-
-### 1. `elif` vs `else if`
+### 7. `while` 与 `do...while`
 
 ```typescript
-// ❌ 错误：TypeScript 没有 elif
-if (score >= 90) {
-  grade = "A";
-} elif (score >= 80) {  // 编译错误！
-  grade = "B";
+let attempts = 0;
+
+while (attempts < 3) {
+  attempts += 1;
+}
+console.log(attempts); // 3
+
+let retries = 0;
+
+do {
+  retries += 1;
+} while (retries < 0); // 条件不成立，循环体也已经执行过一次
+
+console.log(retries); // 1
+```
+
+`while` 与 Python 的写法相同：先判断，后执行。`do...while` 先执行，后判断，循环体至少执行一次；Python 没有对应的语法。
+
+### 8. `break` 与 `continue`
+
+```typescript
+const scores = [85, 92, 78];
+let total = 0;
+
+for (const score of scores) {
+  if (score < 90) {
+    continue;
+  }
+  total += score;
 }
 
-// ✅ 正确：用 else if（两个词）
+console.log(total); // 92
+```
+
+两个关键字的含义与 Python 相同。Python 循环后面的 `else` 要换一种写法：
+
+```typescript
+const scores = [85, 92, 78];
+let found: number | undefined;
+
+for (const score of scores) {
+  if (score > 90) {
+    found = score;
+    break;
+  }
+}
+
+console.log(found === undefined ? "没有大于 90 的分数" : `找到 ${found}`); // 找到 92
+```
+
+循环结束后检查标志变量。更短的写法是数组方法：`find` 找到第一个满足条件的元素，找不到得到 `undefined`；Python 的 `any()`、`all()` 分别对应 `some()`、`every()`。这些方法在[数据结构](../data-structures/)一课详讲。
+
+### 9. 遍历对象的键：`for...in`
+
+```typescript
+const stock: Record<string, number> = { apple: 3, banana: 0 };
+
+for (const key in stock) {
+  console.log(key, stock[key]);
+}
+```
+
+`for...in` 遍历的是键，对应 Python 的 `for key in dict`。键的类型是宽泛的 `string`，所以 `stock[key]` 要求对象类型带有索引签名：写成 `Record<string, number>` 可以，写成固定形状的 `{ apple: number; banana: number }` 则会报 TS7053。多数情况下 `Object.entries` 更省事，键和值一次拿到，类型也更准确。
+
+## 差异与常见陷阱
+
+### 1. `for...in` 遍历数组，得到的是字符串下标
+
+```typescript
+const scores = [85, 92, 78];
+
+for (const index in scores) {
+  console.log(index, typeof index);
+}
+
+for (const score of scores) {
+  console.log(score);
+}
+```
+
+`in` 拿到的是下标，而且类型是字符串；`of` 拿到的才是元素。拿 `for...in` 的下标去访问数组，编译器会拦下：
+
+```typescript expect-error
+const scores = [85, 92, 78];
+
+for (const i in scores) {
+  console.log(scores[i + 1]); // TS7015：下标必须是 number，而 i 是 string
+}
+```
+
+`i` 的类型是 `string`，`i + 1` 是字符串拼接：`"0" + 1` 得到 `"01"`，拿它当数组下标类型对不上。就算先转成数字绕过检查，最后一个下标也会越界，得到 `undefined`。遍历数组用 `for...of`；需要下标就用 `entries()` 或三段式 `for`。
+
+### 2. 空数组是真值：`if (items)` 永远成立
+
+Python 里判断容器有没有内容，直接把容器写进 `if`：
+
+```python
+cart: list[str] = []
+
+if cart:
+    print("有商品")
+else:
+    print("购物车是空的")  # 购物车是空的
+```
+
+同样的写法搬到 TypeScript，分支恒为真：
+
+```typescript
+const cart: string[] = [];
+
+if (cart) {
+  console.log("有商品"); // 有商品：空数组是真值
+}
+
+if (cart.length > 0) {
+  console.log("有商品");
+} else {
+  console.log("购物车是空的"); // 购物车是空的
+}
+```
+
+JavaScript 的假值很少：`false`、`0`（以及 `-0`、`0n`）、`""`、`null`、`undefined`、`NaN`。数组与对象都是真值，编译器也不会提示。判断容器是否为空，数组与字符串写 `.length === 0`，`Map` 与 `Set` 写 `.size === 0`。完整的真值对照表见[变量与数据类型](../variables/)。
+
+### 3. `switch` 会穿透，而且默认不报错
+
+```typescript
+const status: number = 200;
+
+switch (status) {
+  case 200:
+    console.log("OK");
+  case 201:
+    console.log("Created"); // 200 也会执行到这里
+    break;
+  default:
+    console.log("Unknown");
+}
+```
+
+少写一个 `break`，编译器默认不报错，程序在运行时多执行一个分支。三种防护：
+
+- 每个 `case` 以 `break`、`return` 或 `throw` 结束。在函数里优先直接 `return`。
+- 在 `tsconfig.json` 打开 `noFallthroughCasesInSwitch`：非空的 `case` 没有这三种结尾就报 TS7029。这条检查不识别注释，确实要穿透的分支只能靠 ESLint 放行。
+- ESLint 的 `no-fallthrough` 规则（`eslint:recommended` 已包含）同样会报错，并且认可 `// falls through` 注释：
+
+```typescript
+const status: number = 200;
+
+switch (status) {
+  case 200:
+    console.log("记录成功日志");
+  // falls through
+  case 201:
+    console.log("返回响应");
+    break;
+  default:
+    console.log("Unknown");
+}
+```
+
+Python 的 `match` 每个分支执行完自动结束，不存在这个问题。
+
+### 4. 整个 `switch` 共用一个作用域
+
+```typescript expect-error
+const status: number = 200;
+
+switch (status) {
+  case 200:
+    const label = "OK";
+    console.log(label);
+    break;
+  case 500:
+    console.log(label); // TS2454：可能还没赋值
+    break;
+}
+```
+
+所有 `case` 在同一对花括号里。两个 `case` 各声明一个 `label` 会报重复声明，后一个 `case` 还能读到前一个 `case` 声明的变量。需要声明变量的 `case` 自己套一对花括号：
+
+```typescript
+const status: number = 200;
+
+switch (status) {
+  case 200: {
+    const label = "OK";
+    console.log(label);
+    break;
+  }
+  case 500: {
+    const label = "Server Error";
+    console.log(label);
+    break;
+  }
+}
+```
+
+ESLint 的 `no-case-declarations` 规则（`eslint:recommended` 已包含）会对没加花括号的写法报错。
+
+### 5. `switch` 不做类型转换
+
+```typescript
+const input: unknown = "1";
+
+switch (input) {
+  case 1:
+    console.log("数字 1");
+    break;
+  default:
+    console.log("不是数字 1"); // 不是数字 1
+}
+```
+
+表单、URL 参数、JSON 里拿到的数据多半是字符串，`case 1:` 匹配不上 `"1"`。来源明确时编译器会指出这类错误（TS2678）；来源不明的数据是 `unknown`，只能靠转换类型之后再比较。
+
+`NaN` 不等于任何值，包括它自己，所以永远不会被 `case` 匹配到：
+
+```typescript
+const value = Number("abc");
+
+switch (value) {
+  case value:
+    console.log("匹配到自己");
+    break;
+  default:
+    console.log("没有匹配"); // 没有匹配
+}
+```
+
+### 6. `switch` 里的 `break` 只跳出 `switch`
+
+```typescript
+const codes = [200, 404, 500];
+let successes = 0;
+
+for (const code of codes) {
+  switch (code) {
+    case 404:
+      break; // 只跳出 switch，循环继续
+    default:
+      successes += 1;
+  }
+}
+
+console.log(successes); // 2
+```
+
+要从循环里跳出，给循环加一个标签：
+
+```typescript
+const codes = [200, 404, 500];
+let checked = 0;
+
+outer: for (const code of codes) {
+  switch (code) {
+    case 404:
+      break outer; // 跳出整个循环
+    default:
+      checked += 1;
+  }
+}
+
+console.log(checked); // 1
+```
+
+### 7. `forEach` 里不能用 `break` 和 `continue`
+
+```typescript expect-error
+const scores = [85, 92, 78];
+
+scores.forEach((score) => {
+  if (score > 90) {
+    break; // TS1107：跳转目标不能跨越函数边界
+  }
+  console.log(score);
+});
+```
+
+`forEach` 接收的是回调函数，`break` 只能跳出语句，不能跳出函数。回调里的 `return` 只是结束当前这一次调用，相当于 `continue`，循环本身不会停：
+
+```typescript
+const scores = [85, 92, 78];
+
+scores.forEach((score) => {
+  if (score > 90) {
+    return; // 跳过 92，后面的 78 照常处理
+  }
+  console.log(score);
+});
+```
+
+需要中途退出时，用 `for...of` 配合 `break`，或者 `find`、`some` 这类「找到就停」的数组方法。
+
+### 8. 闭包里的循环变量：`var` 与 `let` 行为相反
+
+Python 的闭包按名字查找变量，循环结束后才调用的函数看到的是最后一轮的值：
+
+```python
+from collections.abc import Callable
+
+funcs: list[Callable[[], int]] = [lambda: i for i in range(3)]
+
+print([f() for f in funcs])  # [2, 2, 2]：三个函数共用同一个 i
+```
+
+JavaScript 用 `var` 时行为相同，用 `let` 时每一轮循环都会创建新的变量：
+
+```typescript
+const legacy: (() => number)[] = [];
+for (var i = 0; i < 3; i++) {
+  legacy.push(() => i);
+}
+console.log(legacy.map((fn) => fn())); // [ 3, 3, 3 ]
+
+const scoped: (() => number)[] = [];
+for (let j = 0; j < 3; j++) {
+  scoped.push(() => j);
+}
+console.log(scoped.map((fn) => fn())); // [ 0, 1, 2 ]
+```
+
+`for (const x of xs)` 同理：每一轮的 `x` 都是新的绑定。这是 `var` 与 `let` 少数行为不同的场合之一，也是新代码不用 `var` 的又一个理由。
+
+### 9. 花括号决定作用域
+
+Python 的变量不属于某个分支，`if` 里面赋值的变量在外面照样可用：
+
+```python
+score = 85
+
+if score >= 80:
+    verdict = "pass"
+
+print(verdict)  # pass
+```
+
+TypeScript 里用 `const`、`let` 声明的变量只在所在的花括号内有效：
+
+```typescript expect-error
+const score = 85;
+
+if (score >= 80) {
+  const verdict = "pass";
+}
+
+console.log(verdict); // TS2304：verdict 只在上面这对花括号内有效
+```
+
+把声明提到分支外面，编译器还会检查每条路径上是否都赋过值：
+
+```typescript expect-error
+const score = 85;
+let grade: string;
+
 if (score >= 90) {
   grade = "A";
 } else if (score >= 80) {
   grade = "B";
 }
+
+console.log(grade); // TS2454：漏了 else，score 低于 80 时 grade 没有值
 ```
 
-> **记忆口诀**：Python 偷懒用一个词 `elif`，TypeScript 老实用两个词 `else if`。
+Python 要等到运行、而且恰好走到没赋值的那条路径时，才报 `NameError`。
 
-### 2. switch 穿透
+### 10. 条件里的笔误，编译器能拦下几种
 
-switch 语句有个"多米诺骨牌"效应：一个 case 倒了，会继续推倒下一个，除非你伸手挡住（break）。
+链式比较（开头示例）之外，还有三种常见的情况。
+
+忘记加括号调用函数。函数本身永远为真，TypeScript 直接指出：
 
 ```typescript
-const status: number = 200;
-
-// ✅ 正确：利用穿透处理多个 case
-switch (status) {
-  case 200:
-  case 201:
-    console.log("Success"); // 200 和 201 都会执行这里
-    break;
-  case 404:
-    console.log("Not Found");
-    break;
-  default:
-    console.log("Unknown");
+function canCheckout(cart: string[]): boolean {
+  return cart.length > 0;
 }
 
-// ❌ 危险：忘记 break 导致意外穿透
-switch (status) {
-  case 200:
-    console.log("OK");
-  // 忘记 break！
-  case 201:
-    console.log("Created"); // 200 也会执行这里！
-    break;
+const cart = ["apple"];
+
+// @ts-expect-error 忘了加括号：函数本身恒为真，TS2774
+if (canCheckout) {
+  console.log("可以结算");
+}
+
+if (canCheckout(cart)) {
+  console.log("可以结算"); // 可以结算
 }
 ```
 
-### 3. for...in vs for...of
-
-这是 TypeScript 里最容易踩的坑：
+比较类型对不上的值。Python 的 `score == "85"` 安静地返回 `False`，`score < "90"` 抛 `TypeError`；TypeScript 把两种情况都提前到编译期：
 
 ```typescript
-const arr = ["a", "b", "c"];
+const score = 85;
 
-// ❌ for...in 遍历的是索引（字符串）
-for (const i in arr) {
-  console.log(i); // "0", "1", "2"（字符串！）
-}
-
-// ✅ for...of 遍历的是值
-for (const item of arr) {
-  console.log(item); // "a", "b", "c"
-}
+// @ts-expect-error number 与 string 没有重叠，TS2367
+console.log(score === "85");
+// @ts-expect-error 比较运算符要求两边类型一致，TS2365
+console.log(score < "90");
 ```
 
-> **记忆口诀**：`in` 拿索引，`of` 拿值。Python 开发者记住 `for...of` 就是 Python 的 `for x in`。
-
-### 4. 相等性判断
-
-```python
-# Python
-a = [1, 2, 3]
-b = [1, 2, 3]
-print(a == b)      # True（值相等）
-print(a is b)      # False（引用不等）
-```
+条件里写了赋值。Python 把 `if x = 5:` 判为语法错误，JavaScript 允许赋值出现在条件里，赋值表达式的值就是 `5`，恒为真：
 
 ```typescript
-// TypeScript
-const a = [1, 2, 3];
-const b = [1, 2, 3];
-console.log(a == b); // false（引用不等）
-console.log(a === b); // false（严格相等，仍然是引用比较）
+let count = 0;
 
-// 数组比较需要手动比较内容
-console.log(JSON.stringify(a) === JSON.stringify(b)); // true
-```
-
----
-
-## 开发者对话
-
-🐍 **Python 开发者**："TypeScript 为什么这么多花括号？缩进不是更简洁吗？"
-
-🦀 **TS 开发者**："花括号让结构更明确。缩进混用时容易出错，比如复制粘贴后缩进乱了，Python 会悄悄改变逻辑，TypeScript 会直接报错。"
-
-🐍 **Python 开发者**："那 `elif` 和 `else if` 呢？为什么要拆成两个词？"
-
-🦀 **TS 开发者**："这是 JavaScript 的历史遗产。`else` 是关键字，`if` 也是关键字，组合起来就是 `else if`。Python 的 `elif` 是专门发明的新词。"
-
-🐍 **Python 开发者**："switch 语句看起来挺有用的，为什么 Python 没有？"
-
-🦀 **TS 开发者**："Python 之父觉得 `if-elif-else` 已经够清晰了，不需要 switch。而且 switch 的穿透问题容易出错。Python 通常用字典来模拟：
-
-```python
-# Python 用字典替代 switch
-day_names = {
-    1: "Monday",
-    2: "Tuesday",
+if ((count = 5)) {
+  console.log(count); // 5
 }
-day_name = day_names.get(1, "Unknown")
 ```
 
-但 TypeScript 的 switch 配合类型系统可以做穷尽检查，漏掉 case 会报错。"
+`const` 变量会被拦下（TS2588），`let` 变量不会。这种写法多半是 `===` 少敲了两个等号。
 
-🐍 **Python 开发者**："`for...in` 和 `for...of` 怎么区分？"
+## 优势对比
 
-🦀 **TS 开发者**："确实容易混淆。记住：`in` 拿的是键（索引），`of` 拿的是值。如果你习惯 Python 的 `for x in list`，那就用 `for...of`。"
-
----
+| 关注点           | Python                                | TypeScript                                      |
+| ---------------- | ------------------------------------- | ----------------------------------------------- |
+| 条件写法         | `if` / `elif` / `else`，`match`       | `if` / `else if` / `else`，`switch`，三元运算符 |
+| 链式比较         | `0 < x < 10` 是区间判断               | 不支持，编译器报错                              |
+| 类型不匹配的比较 | `==` 返回 `False`，`<` 抛 `TypeError` | 编译期报错                                      |
+| 空容器           | 假值                                  | 真值                                            |
+| 分支漏写         | 没有检查                              | `switch` 配合 `never` 可做穷尽检查              |
+| 分支穿透         | 不会发生                              | `switch` 默认允许                               |
+| 遍历             | `for x in xs`                         | `for...of` 遍历值，`for...in` 遍历键            |
+| 计数循环         | `range()`                             | 三段式 `for`                                    |
+| 循环的 `else`    | 有                                    | 无                                              |
+| 闭包里的循环变量 | 共用最后一轮的值                      | `let` 每轮新建                                  |
 
 ## 试试看
 
-### 练习 1：预测输出
+### 预测输出：`switch` 里的穿透
 
-下面的代码会输出什么？先不要运行，预测一下：
+下面代码会输出什么？先猜，再看答案。
 
 ```typescript
-const code = 3;
+const code: number = 3;
 let result = "";
 
 switch (code) {
@@ -307,132 +860,371 @@ console.log(result);
 <details>
 <summary>点击查看答案</summary>
 
-输出：`"CD"`
+输出：`CD`。
 
-因为 `code` 是 3，进入 `case 3`，但没有 `break`，所以继续执行 `case 4`，直到遇到 `break` 才停止。这就是 switch 穿透！
+从 `case 3` 开始执行，给 `result` 接上 `"C"`；没有 `break`，继续执行 `case 4`，接上 `"D"`；遇到 `break` 结束。`default` 不会执行。
 
 </details>
 
----
+### 预测输出：`||` 与 `??`
 
-### 练习 2：找错误
-
-下面的代码有问题吗？
+下面代码会输出什么？
 
 ```typescript
-const scores = [85, 92, 78];
+const retries = 0;
+const limit: number | null = null;
 
-for (const i in scores) {
-  console.log(scores[i + 1]); // 想打印下一个分数
-}
+console.log(retries || 3, retries ?? 3, limit ?? 3);
 ```
 
 <details>
 <summary>点击查看答案</summary>
 
-有问题！`i` 是字符串类型，`i + 1` 会变成字符串拼接：
+输出：`3 0 3`。
 
-```typescript
-// i = "0", "1", "2"
-// i + 1 = "01", "11", "21"
-// scores["01"] = undefined
-```
+`||` 把 `0` 当成假值，换成兜底的 `3`；`??` 只认 `null` 与 `undefined`，所以 `retries ?? 3` 仍是 `0`；`limit` 是 `null`，得到 `3`。
 
-正确写法：
-
-```typescript
-// 方法 1：用 for...of
-for (const score of scores) {
-  console.log(score);
-}
-
-// 方法 2：传统 for 循环
-for (let i = 0; i < scores.length; i++) {
-  console.log(scores[i]);
-}
-
-// 方法 3：转换类型
-for (const i in scores) {
-  console.log(scores[Number(i) + 1]); // 还是有问题，最后会越界
-}
-```
+**Python 里会怎样、为什么会想错**：Python 的 `or` 与 `||` 一致，`0 or 3` 得到 `3`，照这个直觉会把第二个值也猜成 `3`。
 
 </details>
 
----
+### 预测输出：循环里的闭包
 
-### 练习 3：代码翻译
+下面代码会输出什么？先按 Python 的习惯猜，再看答案。
+
+```typescript
+const handlers: (() => number)[] = [];
+
+for (var i = 0; i < 3; i++) {
+  handlers.push(() => i);
+}
+for (let j = 0; j < 3; j++) {
+  handlers.push(() => j);
+}
+
+console.log(handlers.map((handler) => handler()));
+```
+
+<details>
+<summary>点击查看答案</summary>
+
+输出：`[ 3, 3, 3, 0, 1, 2 ]`。
+
+`var` 声明的 `i` 在整个循环里只有一个，三个函数调用时它已经是 `3`。`let` 声明的 `j` 每轮新建，三个函数各自记住当轮的值。
+
+**Python 里会怎样、为什么会想错**：`[lambda: i for i in range(3)]` 得到的三个函数全都返回 `2`，与 `var` 的结果同一类。按这个直觉会把前三个值也猜成 `0, 1, 2`。
+
+</details>
+
+### 找错误：三处
+
+下面代码有**三处**类型错误，能都找出来吗？
+
+```typescript expect-error
+const scores = [85, 92, 78];
+let bonus: number;
+
+scores.forEach((score) => {
+  if (score > 90) {
+    break; // (1)
+  }
+});
+
+if (scores.length > 0) {
+  const first = scores[0];
+  console.log(first);
+}
+console.log(first); // (2)
+
+if (scores.length === 3) {
+  bonus = 10;
+}
+console.log(bonus + 1); // (3)
+```
+
+<details>
+<summary>点击查看答案</summary>
+
+1. `break`——它在 `forEach` 的回调函数里，跳转目标不能跨越函数边界（TS1107）。要中途退出就改用 `for...of`。
+2. `console.log(first)`——`first` 用 `const` 声明在上面的 `if` 块里，出了花括号就不存在（TS2304）。
+3. `console.log(bonus + 1)`——`bonus` 只在 `if` 里赋过值，另一条路径上没有赋值（TS2454）。
+
+三处在 Python 里都没有编译期的提示：第一处会抛 `SyntaxError`，后两处要等到运行、而且恰好走到出问题的路径时才报 `NameError`。
+
+</details>
+
+## 练习
+
+### 练习 1：成绩等级
 
 将以下 Python 代码转换为 TypeScript：
 
 ```python
-def classify_number(n):
-    if n > 0:
-        return "positive"
-    elif n < 0:
-        return "negative"
+def grade(score: int) -> str:
+    if score >= 90:
+        return "A"
+    elif score >= 80:
+        return "B"
+    elif score >= 70:
+        return "C"
     else:
-        return "zero"
+        return "D"
 
-# 打印 1-10 的奇数
-for i in range(1, 11):
-    if i % 2 != 0:
-        print(i)
+
+for score in (95, 85, 75, 60):
+    print(score, grade(score))
 ```
 
 <details>
 <summary>答案</summary>
 
 ```typescript
-function classifyNumber(n: number): string {
-  if (n > 0) {
-    return "positive";
-  } else if (n < 0) {
-    // 注意：else if，不是 elif
-    return "negative";
+function grade(score: number): string {
+  if (score >= 90) {
+    return "A";
+  } else if (score >= 80) {
+    return "B";
+  } else if (score >= 70) {
+    return "C";
   } else {
-    return "zero";
+    return "D";
   }
 }
 
-// 打印 1-10 的奇数
-for (let i = 1; i <= 10; i++) {
-  if (i % 2 !== 0) {
-    console.log(i);
-  }
+for (const score of [95, 85, 75, 60]) {
+  console.log(score, grade(score));
 }
-
-// 或者使用 filter
-const oddNumbers: number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((i) => i % 2 !== 0);
-console.log(oddNumbers);
 ```
+
+**为什么这么写**：`elif` 写成 `else if`，每个分支用花括号包住。函数的每个分支都 `return`，不需要先声明一个变量再赋值。元组 `(95, 85, 75, 60)` 对应数组，`for x in xs` 对应 `for...of`。
 
 </details>
 
----
+### 练习 2：按状态取标签
+
+下面的 Python 函数用 `match` 处理状态的每一种取值，并用 `assert_never` 检查有没有漏掉分支。改写成 TypeScript，要求漏写分支时编译器报错：
+
+```python
+from typing import Literal, assert_never
+
+Status = Literal["pending", "paid", "refunded"]
+
+
+def icon(status: Status) -> str:
+    match status:
+        case "pending":
+            return "..."
+        case "paid":
+            return "ok"
+        case "refunded":
+            return "back"
+    assert_never(status)
+
+
+print([icon(status) for status in ("pending", "paid", "refunded")])
+```
+
+<details>
+<summary>答案</summary>
+
+```typescript
+type Status = "pending" | "paid" | "refunded";
+
+function icon(status: Status): string {
+  switch (status) {
+    case "pending":
+      return "...";
+    case "paid":
+      return "ok";
+    case "refunded":
+      return "back";
+    default: {
+      const remaining: never = status;
+      return remaining;
+    }
+  }
+}
+
+const statuses = ["pending", "paid", "refunded"] as const;
+console.log(statuses.map((status) => icon(status)));
+```
+
+**为什么这么写**：
+
+- `Literal[...]` 对应联合类型，`match` 对应 `switch`。
+- `assert_never(status)` 对应 `const remaining: never = status`：分支写全时它是多余的赋值，漏写时编译器报 TS2322 并列出漏掉的成员。
+- 数组加了 `as const`，元素类型才是三个字面量组成的联合；不加的话推断为 `string[]`，传给 `icon` 会报错。`as const` 的规则见[类型系统对比](../../migration/types/)。
+
+</details>
+
+### 练习 3：查找第一个满足条件的元素
+
+将以下 Python 代码转换为 TypeScript：
+
+```python
+scores = [85, 92, 78]
+
+for score in scores:
+    if score > 90:
+        print("找到", score)
+        break
+else:
+    print("没有大于 90 的分数")
+```
+
+<details>
+<summary>答案</summary>
+
+```typescript
+const scores = [85, 92, 78];
+let found: number | undefined;
+
+for (const score of scores) {
+  if (score > 90) {
+    found = score;
+    break;
+  }
+}
+
+console.log(found === undefined ? "没有大于 90 的分数" : `找到 ${found}`); // 找到 92
+```
+
+**为什么这么写**：TypeScript 没有 `for ... else`。先用一个 `undefined` 表示「没找到」，`break` 之前记下结果，循环结束后按它是否仍是 `undefined` 决定输出什么。`found` 会被重新赋值，所以用 `let`，并把类型标成 `number | undefined`。也可以用数组方法写成一行：`const found = scores.find((score) => score > 90);`。
+
+</details>
 
 ## 自测清单
 
-- 能写出 `if` / `else if` / `switch`，并说明 `elif` 在 TS 里对应什么
-- 能用 `===` 而不是 `==`，并解释两者差别
-- 能用 `for...of` / `for...in` 遍历并说明各自适用对象
+- 能把 `if` / `elif` / `else` 与条件表达式改写成 TypeScript，并读出嵌套的三元运算符
+- 能说明 `||` 与 `??` 的区别，以及它们和 Python `or` 的对应关系
+- 能写出 `switch`，说明穿透是怎么发生的、怎么避免
 - 能用 `switch` 配合 `never` 做穷尽检查
-- 能说明 Python 与 JS 真值判断的差异（空列表、0、空字符串）
+- 能用 `for...of`、三段式 `for`、`while`、`do...while`，并写出常见 `range()` 的对应写法
+- 能说明 `for...in` 与 `for...of` 的区别，以及各自适用的场合
+- 能把 `for ... else` 改写成 `find` 或带标志变量的循环
+- 能说明 `var` 与 `let` 在循环闭包里的行为差异
+- 能列出至少三种编译器能拦下的条件表达式笔误
 
 ## 面试追问
 
-1. **什么时候用 `switch` 比 `if-else` 更好？**
+### 问题 1：`switch` 和 `if...else` 有什么区别？
 
-   对同一变量进行多值比较时，`switch` 更清晰。特别是配合 TypeScript 的穷尽检查，漏掉 case 会报错。
+`if...else` 对任意条件做判断，`switch` 把一个表达式依次与各个 `case` 做相等比较。按场合选：
 
-2. **TypeScript 中 `==` 和 `===` 的区别？**
+| 场合                     | 写法                                 |
+| ------------------------ | ------------------------------------ |
+| 按一个联合类型的取值分支 | `switch`，用 `never` 做穷尽检查      |
+| 区间判断、多个条件的组合 | `if` / `else if`                     |
+| 二选一的表达式           | 三元运算符或 `??`                    |
+| 按值查一张表             | 对象或 `Map`，对应 Python 的字典分派 |
 
-   `===` 是严格相等，比较值和类型；`==` 会进行类型转换。始终使用 `===`，避免 `null == undefined` 这类诡异行为。
+`switch` 的优势不在性能，而在穷尽检查：类型的成员增加时，编译器能指出哪些 `switch` 还没有处理新成员。
 
-3. **如何避免 switch 穿透问题？**
-   - 每个 case 都写 `break`
-   - 或者利用穿透处理多个 case（但要注释说明意图）
-   - TypeScript 5.0+ 可以用 `switch (true)` 配合模式匹配
+### 问题 2：`==` 和 `===` 有什么区别？`switch` 用的是哪一个？
+
+`===` 类型不同就直接返回 `false`，`==` 会先做类型转换。`switch` 用的是与 `===` 相同的比较规则：
+
+```typescript
+const a = [1, 2, 3];
+const b = [1, 2, 3];
+
+console.log(a === b, a == b); // false false：数组比较的是引用
+console.log(a[0] === b[0]); // true
+console.log(Object.is(NaN, NaN)); // true
+
+const missing: string | undefined = undefined;
+const empty: string | null = null;
+console.log(missing == empty, missing === empty); // true false
+```
+
+两个要点：
+
+- 数组、对象比较的是引用。Python 的 `==` 比较列表的内容，照搬过来会出错；要比较内容就逐项比较，或者先转成字符串。
+- `NaN === NaN` 是 `false`，TypeScript 会直接提示这个条件恒为假；判断 `NaN` 用 `Number.isNaN`，或者 `Object.is`。
+
+`null == undefined` 是 `true`，这是 `==` 少数几个有用的场合之一。其余情况一律用 `===` 与 `!==`。
+
+### 问题 3：`for...in` 和 `for...of` 有什么区别？
+
+|              | `for...in`             | `for...of`         |
+| ------------ | ---------------------- | ------------------ |
+| 得到         | 键，类型是字符串       | 值                 |
+| 普通对象     | 遍历属性名             | 报错：对象不可迭代 |
+| 数组         | 得到字符串下标，不要用 | 遍历元素           |
+| `Map`、`Set` | 不适用                 | 遍历条目、元素     |
+
+`for...of` 调用的是迭代协议，细节见[生成器与迭代器](../../migration/generators/)。
+
+### 问题 4：`var` 和 `let` 在循环里有什么区别？
+
+`var` 不认块级作用域，整个循环只有一个变量，循环里创建的闭包共用它；`let` 每轮创建新的变量，闭包各自记住当轮的值：
+
+```typescript
+const legacy: (() => number)[] = [];
+const scoped: (() => number)[] = [];
+
+for (var i = 0; i < 3; i++) {
+  legacy.push(() => i);
+}
+for (let j = 0; j < 3; j++) {
+  scoped.push(() => j);
+}
+
+const legacyCalls = legacy.map((fn) => fn());
+const scopedCalls = scoped.map((fn) => fn());
+
+console.log(legacyCalls, scopedCalls); // [ 3, 3, 3 ] [ 0, 1, 2 ]
+```
+
+事件回调、定时器里引用循环变量时，这个差别会直接体现出来。
+
+### 问题 5：`for...of` 能遍历普通对象吗？
+
+不能。普通对象没有 `Symbol.iterator` 方法：
+
+```typescript expect-error
+const stock = { apple: 3 };
+
+for (const entry of stock) {
+  console.log(entry); // TS2488：stock 没有 [Symbol.iterator]() 方法
+}
+```
+
+运行时也会抛出 `TypeError`。遍历对象的键值用 `Object.entries`、`Object.keys`、`Object.values`，或者把数据放进 `Map`。
+
+### 问题 6：`break`、`continue`、`return` 在循环里各做什么？
+
+- `break` 结束所在的那一层循环或 `switch`。
+- `continue` 跳过本轮剩下的部分，进入下一轮。
+- `return` 结束整个函数。
+
+多层循环嵌套时，`break` 和 `continue` 只作用于最内层。要作用于外层，给外层加标签：
+
+```typescript
+const grid = [
+  [1, -2, 3],
+  [4, 5, -6],
+];
+let positives = 0;
+
+outer: for (const row of grid) {
+  for (const value of row) {
+    if (value < 0) {
+      continue outer; // 放弃这一行剩下的元素
+    }
+    positives += 1;
+  }
+}
+
+console.log(positives); // 3
+```
+
+### 问题 7：Python 的 `match` 在 TypeScript 里怎么写？
+
+分两种情况：
+
+- 按取值分支，比如 `case "pending":`。写成 `switch`，用 `never` 做穷尽检查，见本课的「穷尽检查」一节。
+- 按结构匹配，比如 `case ["go", distance]:` 或带 `if` 守卫的分支。JavaScript 目前没有对应的语法，TC39 的模式匹配提案还停留在 [Stage 1](https://github.com/tc39/proposals/blob/main/stage-1-proposals.md)。只能把结构拆开，用 `Array.isArray`、`typeof`、`in` 配合类型守卫逐层判断（见[类型守卫与收窄](../../advanced/type-guards/)），或者使用 `ts-pattern` 这类库。
 
 ---
 

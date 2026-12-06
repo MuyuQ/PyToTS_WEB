@@ -1032,6 +1032,273 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
         { text: "do...while 不需要条件", correct: false, explanation: "两者都需要条件表达式" },
       ],
     },
+    {
+      question: "【预测输出】循环里的 continue 与 break",
+      questionType: "prediction",
+      codeSnippets: {
+        typescript: `let result = "";
+for (const n of [1, 2, 3, 4]) {
+  if (n === 2) continue;
+  if (n === 4) break;
+  result += n;
+}
+console.log(result);`,
+      },
+      options: [
+        {
+          expected: "13",
+          text: "13",
+          correct: true,
+          explanation: "continue 跳过 2，break 在 4 处结束循环，只有 1 和 3 被接到 result 上",
+        },
+        {
+          expected: "134",
+          text: "134",
+          correct: false,
+          explanation: "遇到 break 循环立即结束，4 不会被处理",
+        },
+        {
+          expected: "1",
+          text: "1",
+          correct: false,
+          explanation: "continue 只跳过当前这一轮，循环会继续处理后面的 3",
+        },
+        {
+          expected: "123",
+          text: "123",
+          correct: false,
+          explanation: "2 被 continue 跳过，不会接到 result 上",
+        },
+      ],
+    },
+    {
+      question: "【预测输出】|| 与 ?? 的兜底规则",
+      questionType: "prediction",
+      codeSnippets: {
+        typescript: `const name = "";
+const count: number | undefined = 0;
+console.log(name || "anon", count ?? -1, count || -1);`,
+      },
+      options: [
+        {
+          expected: "anon 0 -1",
+          text: "anon 0 -1",
+          correct: true,
+          explanation:
+            "|| 把空字符串和 0 都当成假值，换成兜底值；?? 只认 null 与 undefined，count 是 0 时保留 0",
+        },
+        {
+          expected: "anon -1 -1",
+          text: "anon -1 -1",
+          correct: false,
+          explanation: "?? 只在值为 null 或 undefined 时才取兜底值，0 会保留",
+        },
+        {
+          expected: "anon 0 0",
+          text: "anon 0 0",
+          correct: false,
+          explanation: "0 是假值，count || -1 得到 -1",
+        },
+        {
+          expected: "0 -1",
+          text: "0 -1",
+          correct: false,
+          explanation: 'name 是空字符串，属于假值，name || "anon" 得到 anon',
+        },
+      ],
+    },
+    {
+      question: "【预测输出】循环里创建的闭包",
+      questionType: "prediction",
+      codeSnippets: {
+        typescript: `const calls: (() => number)[] = [];
+for (let i = 0; i < 3; i++) {
+  calls.push(() => i);
+}
+console.log(calls.map((call) => call()));`,
+      },
+      options: [
+        {
+          expected: "[ 0, 1, 2 ]",
+          text: "[ 0, 1, 2 ]",
+          correct: true,
+          explanation: "let 每一轮循环都创建新的变量 i，三个闭包各自记住当轮的值",
+        },
+        {
+          expected: "[ 3, 3, 3 ]",
+          text: "[ 3, 3, 3 ]",
+          correct: false,
+          explanation: "这是 var 的结果：整个循环只有一个 i，调用时它已经是 3",
+        },
+        {
+          expected: "[ 2, 2, 2 ]",
+          text: "[ 2, 2, 2 ]",
+          correct: false,
+          explanation: "这是 Python 的结果：闭包按名字查找变量，调用时 i 已经是 2",
+        },
+        {
+          expected: "[ 0, 1, 2, 3 ]",
+          text: "[ 0, 1, 2, 3 ]",
+          correct: false,
+          explanation: "循环条件是 i < 3，闭包只有三个",
+        },
+      ],
+    },
+    {
+      question: "对数组执行 for (const i in scores)，i 是什么？",
+      options: [
+        {
+          text: "字符串类型的下标",
+          correct: true,
+          explanation:
+            "for...in 遍历的是键，数组的键是下标，类型是 string；拿它当下标会被编译器拦下（TS7015）",
+        },
+        {
+          text: "数字类型的下标",
+          correct: false,
+          explanation: "类型是 string，所以 i + 1 是字符串拼接",
+        },
+        {
+          text: "数组的元素",
+          correct: false,
+          explanation: "遍历元素要用 for...of",
+        },
+        {
+          text: "undefined",
+          correct: false,
+          explanation: "数组是对象，for...in 能遍历出它的可枚举属性，也就是下标",
+        },
+      ],
+    },
+    {
+      question: "给联合类型的每个成员都写了 case 之后，怎样让编译器检查有没有漏掉分支？",
+      options: [
+        {
+          text: "在 default 里写 const check: never = value",
+          correct: true,
+          explanation:
+            "分支写全时 value 在 default 里的类型是 never，赋值成立；漏掉成员时类型不是 never，赋值报 TS2322",
+        },
+        {
+          text: "在 default 里判断 value 是否等于 undefined",
+          correct: false,
+          explanation: "漏掉的成员不是 undefined，这个判断发现不了问题",
+        },
+        {
+          text: "在 default 里抛出异常",
+          correct: false,
+          explanation: "要到运行时才会发现漏了分支，编译期没有检查",
+        },
+        {
+          text: "把 switch 的条件写成 switch (true)",
+          correct: false,
+          explanation: "这只是一种按条件分支的写法，与穷尽检查无关",
+        },
+      ],
+    },
+    {
+      question: "Python 的 for ... else 在 TypeScript 里通常怎么实现？",
+      options: [
+        {
+          text: "用 find、some 等数组方法，或在循环后检查标志变量",
+          correct: true,
+          explanation:
+            "TypeScript 没有循环的 else；find 找不到时得到 undefined，相当于走进 else 分支",
+        },
+        {
+          text: "写作 for (...) { } else { }",
+          correct: false,
+          explanation: "语法错误，JavaScript 的循环没有 else 子句",
+        },
+        {
+          text: "在 while 后面加 else",
+          correct: false,
+          explanation: "while 同样没有 else 子句",
+        },
+        {
+          text: "改用 do...while",
+          correct: false,
+          explanation: "do...while 只保证循环体至少执行一次，与 else 无关",
+        },
+      ],
+    },
+    {
+      question: "const items: number[] = [] 时，if (items) 的结果是什么？",
+      options: [
+        {
+          text: "恒为真，空数组是真值",
+          correct: true,
+          explanation:
+            'JavaScript 的假值只有 false、0、""、null、undefined、NaN，数组和对象都是真值；Python 的空列表是假值',
+        },
+        {
+          text: "为假，空数组没有元素",
+          correct: false,
+          explanation: "这是 Python 的规则：bool([]) 是 False",
+        },
+        {
+          text: "编译错误",
+          correct: false,
+          explanation: "编译器允许在条件里直接使用数组，不会有提示",
+        },
+        {
+          text: "结果是 undefined",
+          correct: false,
+          explanation: "条件表达式总会得到 true 或 false",
+        },
+      ],
+    },
+    {
+      question: "forEach 的回调函数里写 break，会发生什么？",
+      options: [
+        {
+          text: "编译错误：break 不能跨越函数边界",
+          correct: true,
+          explanation:
+            "回调是一个函数，break 只能跳出语句；回调里的 return 只结束当前这一次调用，相当于 continue",
+        },
+        {
+          text: "跳出整个循环",
+          correct: false,
+          explanation: "forEach 没有提前退出的方式，要中途退出得用 for...of",
+        },
+        {
+          text: "跳过当前元素，继续处理后面的",
+          correct: false,
+          explanation: "这是回调里写 return 的效果，break 本身是编译错误",
+        },
+        {
+          text: "运行时抛出 TypeError",
+          correct: false,
+          explanation: "这样的代码过不了编译（TS1107），到不了运行时",
+        },
+      ],
+    },
+    {
+      question: 'const input: unknown = "1" 时，switch (input) 里写了 case 1:，会进入这个分支吗？',
+      options: [
+        {
+          text: "不会：switch 比较时不做类型转换，会走到 default",
+          correct: true,
+          explanation: "比较规则与 === 相同，字符串 1 不等于数字 1",
+        },
+        {
+          text: "会：switch 会先把两边转成同一种类型",
+          correct: false,
+          explanation: "switch 不做任何类型转换",
+        },
+        {
+          text: "会进入，并且继续穿透到下一个 case",
+          correct: false,
+          explanation: "前提不成立：这个 case 不会被匹配",
+        },
+        {
+          text: "编译错误",
+          correct: false,
+          explanation: "input 是 unknown 时编译器无法判断；类型明确时才会报 TS2678",
+        },
+      ],
+    },
   ],
   // Foundation: 数据结构
   dataStructures: [
