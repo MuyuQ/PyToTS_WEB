@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 import { extractSnippets, lintSnippets, typecheckSnippets } from "../../scripts/snippet-lint.mjs";
 
 const GUARDED_LESSONS = [
+  "foundation/variables",
   "migration/types",
   "advanced/generics",
   "advanced/type-guards",

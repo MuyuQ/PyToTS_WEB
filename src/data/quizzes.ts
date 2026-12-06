@@ -632,8 +632,12 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
     {
       question: "Python 中 x = 5 对应 TypeScript 的哪种声明方式？",
       options: [
-        { text: "let x = 5", correct: true, explanation: "let 声明可变变量，const 声明常量" },
-        { text: "var x = 5", correct: false, explanation: "var 有变量提升问题，不推荐使用" },
+        {
+          text: "let x = 5",
+          correct: true,
+          explanation: "let 声明可变变量，const 声明不可重新赋值的变量",
+        },
+        { text: "var x = 5", correct: false, explanation: "var 没有块级作用域，不推荐使用" },
         { text: "x = 5", correct: false, explanation: "TypeScript 需要显式声明关键字" },
         {
           text: "int x = 5",
@@ -648,7 +652,7 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
         {
           text: "const 声明的变量不能重新赋值",
           correct: true,
-          explanation: "const 用于常量，let 用于可变变量",
+          explanation: "const 用于不可重新赋值的变量，let 用于需要重新赋值的变量",
         },
         { text: "const 有块级作用域，let 没有", correct: false, explanation: "两者都有块级作用域" },
         {
@@ -657,9 +661,9 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
           explanation: "let 和 const 都可在任何作用域使用",
         },
         {
-          text: "const 声明的值不可变",
+          text: "const 声明的值完全不可变",
           correct: false,
-          explanation: "const 防止重新赋值，但对象属性仍可修改",
+          explanation: "const 只防止重新赋值，数组、对象的内容仍然可以修改",
         },
       ],
     },
@@ -700,18 +704,252 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
     {
       question: "Python 的 type(x) 在 TypeScript 中对应什么？",
       options: [
-        { text: "typeof x", correct: true, explanation: "typeof 返回值的类型字符串" },
+        {
+          text: "typeof x",
+          correct: true,
+          explanation: 'typeof 返回类型的字符串，如 "number"、"string"',
+        },
         {
           text: "x.constructor",
           correct: false,
-          explanation: "获取构造函数，不是类型检查的标准方式",
+          explanation: "获取构造函数，不是类型查询的标准方式",
         },
         { text: "instanceof", correct: false, explanation: "用于检查原型链，不是类型查询" },
-        { text: "x.type", correct: false, explanation: "JavaScript 对象没有 type 属性" },
+        { text: "x.type", correct: false, explanation: "JavaScript 的值没有 type 属性" },
+      ],
+    },
+    {
+      question: "【预测输出】预测以下 TypeScript 代码的输出",
+      questionType: "prediction",
+      codeSnippets: {
+        typescript: 'console.log("5" + 3, 3 + "5");',
+      },
+      options: [
+        {
+          expected: "53 35",
+          text: "53 35",
+          correct: true,
+          explanation: "加号只要有一边是字符串，就把另一边转成字符串再拼接，所以两个方向的结果不同",
+        },
+        {
+          expected: "8 8",
+          text: "8 8",
+          correct: false,
+          explanation: "这是 Python 的行为：类型不匹配直接抛 TypeError，不会相加",
+        },
+        {
+          expected: "TypeError",
+          text: "运行时抛出 TypeError",
+          correct: false,
+          explanation: "TypeScript 允许字符串与数字用加号拼接，运行时不会报错",
+        },
+        {
+          expected: "53 53",
+          text: "53 53",
+          correct: false,
+          explanation: '3 + "5" 是把数字转成字符串后接在前面，得到 35',
+        },
+      ],
+    },
+    {
+      question: "【预测输出】预测以下 TypeScript 代码的输出",
+      questionType: "prediction",
+      codeSnippets: {
+        typescript: "console.log(Math.round(2.5), Math.round(-2.5));",
+      },
+      options: [
+        {
+          expected: "3 -2",
+          text: "3 -2",
+          correct: true,
+          explanation:
+            "Math.round 在恰好一半时向正无穷方向取整。Python 的 round 取偶数，同样的输入得到 2 和 -2",
+        },
+        {
+          expected: "2 -2",
+          text: "2 -2",
+          correct: false,
+          explanation: "这是 Python 的 round 的结果；Math.round(2.5) 是 3",
+        },
+        {
+          expected: "3 -3",
+          text: "3 -3",
+          correct: false,
+          explanation: "Math.round(-2.5) 向正无穷方向取整，得到 -2",
+        },
+        {
+          expected: "2 -3",
+          text: "2 -3",
+          correct: false,
+          explanation: "两个结果都不对：JavaScript 的取整规则与 Python 不同",
+        },
+      ],
+    },
+    {
+      question: 'Number("abc") 的结果是 NaN。判断一个值是不是 NaN，正确的写法是？',
+      options: [
+        {
+          text: "Number.isNaN(value)",
+          correct: true,
+          explanation: "NaN 不等于任何值（包括它自己），只能用 Number.isNaN 判断",
+        },
+        {
+          text: "value === NaN",
+          correct: false,
+          explanation: "这个比较永远是 false，TypeScript 也会直接指出这一点",
+        },
+        {
+          text: "value === null",
+          correct: false,
+          explanation: "NaN 不是 null，两者是不同的值",
+        },
+        {
+          text: 'typeof value === "NaN"',
+          correct: false,
+          explanation: 'typeof 对 NaN 返回的是 "number"',
+        },
+      ],
+    },
+    {
+      question: "下面哪个表达式的结果不是 NaN？",
+      options: [
+        {
+          text: 'Number("")',
+          correct: true,
+          explanation: 'Number("") 得到 0，这是容易漏掉的一个特例；Number(undefined) 才是 NaN',
+        },
+        { text: 'Number("abc")', correct: false, explanation: "无法解析的字符串得到 NaN" },
+        { text: "Number(undefined)", correct: false, explanation: "undefined 转成数字是 NaN" },
+        {
+          text: 'parseInt("", 10)',
+          correct: false,
+          explanation: "空字符串没有可解析的数字，得到 NaN",
+        },
+      ],
+    },
+    {
+      question: "2 ** 53 + 1 === 2 ** 53 在 TypeScript 里的结果是？应该怎么处理？",
+      options: [
+        {
+          text: "true；超出安全整数范围会丢失精度，大整数改用 bigint",
+          correct: true,
+          explanation: "number 只能精确表示 2 ** 53 - 1 以内的整数；Python 的整数没有这个限制",
+        },
+        {
+          text: "false；number 是任意精度的",
+          correct: false,
+          explanation: "这是 Python 的行为；JavaScript 的 number 是 64 位浮点数，会丢失精度",
+        },
+        {
+          text: "true；改写成 2 ** 53n + 1n === 2 ** 53n 仍然得到 true",
+          correct: false,
+          explanation: "bigint 是任意精度的，用 bigint 写这个比较会得到正确的结果 false",
+        },
+        {
+          text: "编译报错：TypeScript 不允许这么大的数字",
+          correct: false,
+          explanation:
+            "TypeScript 不会拦截超出安全范围的数字字面量，只能靠 Number.isSafeInteger 自己检查",
+        },
+      ],
+    },
+    {
+      question: "【预测输出】预测以下 TypeScript 代码的输出",
+      questionType: "prediction",
+      codeSnippets: {
+        typescript: "console.log(-7 % 3);",
+      },
+      options: [
+        {
+          expected: "-1",
+          text: "-1",
+          correct: true,
+          explanation: "JavaScript 的取余结果与被除数同号；Python 的 -7 % 3 得到 2",
+        },
+        {
+          expected: "2",
+          text: "2",
+          correct: false,
+          explanation: "这是 Python 的结果：Python 的取余与除数同号",
+        },
+        {
+          expected: "1",
+          text: "1",
+          correct: false,
+          explanation: "结果带着被除数的负号，是 -1",
+        },
+        {
+          expected: "-2",
+          text: "-2",
+          correct: false,
+          explanation: "-7 % 3 的绝对值是 1，不是 2",
+        },
+      ],
+    },
+    {
+      question: "下面哪个值在 JavaScript 里是假值？",
+      options: [
+        {
+          text: '""（空字符串）',
+          correct: true,
+          explanation: "空字符串是假值；其余三个都是真值",
+        },
+        {
+          text: "[]（空数组）",
+          correct: false,
+          explanation: "空数组是真值。Python 的 bool([]) 才是 False",
+        },
+        {
+          text: '"0"（字符串零）',
+          correct: false,
+          explanation: '非空字符串都是真值，包括 "0"',
+        },
+        {
+          text: "{}（空对象）",
+          correct: false,
+          explanation: "对象永远是真的，空的也一样",
+        },
+      ],
+    },
+    {
+      question: "typeof null 的结果是？",
+      options: [
+        {
+          text: '"object"',
+          correct: true,
+          explanation: "这是 JavaScript 早期的遗留问题；判断 null 要用 === null",
+        },
+        { text: '"null"', correct: false, explanation: 'typeof 不会返回 "null"' },
+        { text: '"undefined"', correct: false, explanation: "这是 typeof undefined 的结果" },
+        { text: '"none"', correct: false, explanation: "None 是 Python 的写法" },
+      ],
+    },
+    {
+      question: "下面哪种情况得到的是 undefined 而不是 null？",
+      options: [
+        {
+          text: "访问对象上不存在的属性",
+          correct: true,
+          explanation: "undefined 表示「没有赋值」：不存在的属性、没初始化的变量、没有返回值的函数",
+        },
+        {
+          text: "代码里显式写出的空值 null",
+          correct: false,
+          explanation: "null 就是它自己，是代码里显式写出来的",
+        },
+        {
+          text: "用 const 声明一个变量",
+          correct: false,
+          explanation: "const 只决定能不能重新赋值，与空值无关",
+        },
+        {
+          text: "数组的长度为 0",
+          correct: false,
+          explanation: "空数组的 length 是数字 0，不是 undefined",
+        },
       ],
     },
   ],
-  // Foundation: 控制流
   controlFlow: [
     {
       question: "Python 的 elif 在 TypeScript 中写作？",

@@ -243,7 +243,9 @@ describe("initQuizContainers（src/lib/quiz-ui.ts 渲染与交互）", () => {
     const order = options(container).map((btn) => btn.textContent);
     initQuizContainers();
     expect(options(container)).toHaveLength(QUESTIONS[0].options.length);
-    expect(container.querySelector(".quiz-progress")?.textContent).toBe("问题 2 / 5");
+    expect(container.querySelector(".quiz-progress")?.textContent).toBe(
+      `问题 2 / ${QUESTIONS.length}`
+    );
     expect(options(container).map((btn) => btn.textContent)).toEqual(order);
   });
 
