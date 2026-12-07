@@ -66,6 +66,7 @@ Python to TypeScript 双语学习站点。基于 Astro + Starlight 构建的静�
 - 变量命名保持一致（如都用 `nums` 而不是 `arr`）
 - **代码块自洽**: 每个代码块不依赖前一个代码块里的变量，单独就能通过检查。`tests/unit/lesson-snippets.test.ts` 的 `GUARDED_LESSONS` 名单里的课程受强制守护（TS 代码块 strict 类型检查 + 转译后交给 node 执行，Python 代码块实际执行）；新写或重写的课程必须进名单，可先跑 `npm run lint:snippets` 预检
 - **三种标记**: 故意写错的单行，在上一行加 `// @ts-expect-error`；整块有错的练习题，围栏信息串加 `expect-error`（` ```typescript expect-error `）；演示运行时错误的代码块，加 `expect-throw`
+- **测试代码块**: 整块是一个测试文件时，在围栏信息串写 `vitest`（TS）或 `pytest`（Python），检查器会写成文件交给测试框架运行，要求至少有一个测试且全部通过；演示失败输出的用 `vitest-fail` / `pytest-fail`，要求至少有一个测试失败。这类代码块不走普通执行检查（只定义测试函数等于什么都没跑）。未装 pytest 时退回语法检查
 - **输出属实**: 注释里写的输出（`// 3.142 6`）必须与实际运行结果一致；外部数据用真实的值或 `unknown` 演示，不要用 `declare` 造一个运行时并不存在的值再调用它
 
 ### 测验题目
