@@ -10,6 +10,9 @@ coverage/
 test-results/
 playwright-report/
 .lighthouseci/
+# snippet-lint 运行临时文件与 TS 虚拟文件目录
+.snippet-lint-*/
+.snippet-lint-virtual/
 
 # 工具/会话缓存与报告（非项目代码）
 .ruff_cache/

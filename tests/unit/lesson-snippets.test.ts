@@ -35,6 +35,8 @@ const snippet = {
   line: 1,
   expectError: false,
   expectThrow: false,
+  testRunner: null,
+  expectFail: false,
   via: "fence" as const,
 };
 
@@ -82,6 +84,35 @@ describe("snippet-lint 自身契约", { timeout: 60_000 }, () => {
     expect(snippets[0]).toMatchObject({ expectError: true, expectThrow: false });
     expect(snippets[1]).toMatchObject({ expectError: false, expectThrow: true });
     expect(snippets[4]).toMatchObject({ expectError: false, expectThrow: false });
+  });
+
+  it("extractSnippets 识别 vitest / pytest 测试代码块标记，含 -fail 后缀", () => {
+    const source = [
+      "```typescript vitest",
+      'it("a", () => {});',
+      "```",
+      "```typescript vitest-fail",
+      'it("a", () => {});',
+      "```",
+      "```python pytest",
+      "def test_a(): pass",
+      "```",
+      "```python pytest-fail",
+      "def test_a(): pass",
+      "```",
+      "```typescript",
+      "const n = 1;",
+      "```",
+    ].join("\n");
+    const snippets = extractSnippets(source);
+    expect(snippets.map((item) => item.testRunner)).toEqual([
+      "vitest",
+      "vitest",
+      "pytest",
+      "pytest",
+      null,
+    ]);
+    expect(snippets.map((item) => item.expectFail)).toEqual([false, true, false, true, false]);
   });
 
   it("类型错误的代码块会被报出", () => {
@@ -147,5 +178,72 @@ describe("snippet-lint 自身契约", { timeout: 60_000 }, () => {
         },
       ])
     ).toEqual([]);
+  });
+
+  it("vitest 代码块交给测试框架运行：全通过才行，测试失败会报出失败用例", async () => {
+    const test = (body: string) => ({
+      ...snippet,
+      testRunner: "vitest" as const,
+      code: `import { expect, it } from "vitest";\n${body}`,
+    });
+    expect(
+      await lintSnippets([{ ...test('it("adds", () => expect(1 + 1).toBe(2));'), line: 1 }])
+    ).toEqual([]);
+    expect(
+      await lintSnippets([{ ...test('it("adds", () => expect(1 + 1).toBe(3));'), line: 2 }])
+    ).toEqual([expect.stringContaining("adds")]);
+  });
+
+  it("vitest 代码块只定义测试不运行，不算通过", async () => {
+    expect(
+      await lintSnippets([
+        {
+          ...snippet,
+          testRunner: "vitest" as const,
+          code: 'import { expect } from "vitest";\nconst t = () => expect(1).toBe(1);',
+        },
+      ])
+    ).toEqual([expect.stringContaining("没有运行任何测试")]);
+  });
+
+  it("vitest-fail 要求真的有测试失败；全通过反而报错", async () => {
+    const failing = {
+      ...snippet,
+      testRunner: "vitest" as const,
+      expectFail: true,
+      code: 'import { expect, it } from "vitest";\nit("a", () => expect(1).toBe(2));',
+    };
+    const passing = {
+      ...failing,
+      code: 'import { expect, it } from "vitest";\nit("a", () => expect(1).toBe(1));',
+    };
+    expect(await lintSnippets([{ ...failing, line: 1 }])).toEqual([]);
+    expect(await lintSnippets([{ ...passing, line: 3 }])).toEqual([
+      expect.stringContaining("vitest-fail"),
+    ]);
+  });
+
+  it("测试框架与语言不匹配会报错（vitest 只用于 TypeScript）", async () => {
+    expect(
+      await lintSnippets([
+        { ...snippet, lang: "python" as const, testRunner: "vitest" as const, code: "print(1)" },
+      ])
+    ).toEqual([expect.stringContaining("vitest 用于 TypeScript")]);
+  });
+
+  it("pytest 代码块在没装 pytest 时退回语法检查，语法错误仍会报出", async () => {
+    const pytestSnippet = (code: string) => ({
+      ...snippet,
+      lang: "python" as const,
+      testRunner: "pytest" as const,
+      code,
+    });
+    // 通过与否取决于环境里有没有 pytest，但语法错误在任何环境都必须报出来
+    expect(await lintSnippets([pytestSnippet("def test_a():\n    assert 1 + 1 == 2\n")])).toEqual(
+      []
+    );
+    expect(await lintSnippets([pytestSnippet("def test_a(:\n    assert 1\n")])).toEqual([
+      expect.stringContaining("SyntaxError"),
+    ]);
   });
 });
