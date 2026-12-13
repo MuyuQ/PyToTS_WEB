@@ -110,3 +110,31 @@ test("quiz full flow: complete, see result, restart", async ({ page }) => {
   const selected = quiz.locator(".quiz-option.selected");
   await expect(selected).toHaveCount(0);
 });
+
+test("题干代码可用 Tab 到达，长行可用方向键滚动", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("practice/quiz/");
+
+  for (const [id, language] of [
+    ["prediction", "Python"],
+    ["typeGuards", "TypeScript"],
+  ]) {
+    const quiz = page.locator(`[data-quiz-id="${id}"]`);
+    const snippet = quiz.locator(".quiz-snippet pre");
+    const option = quiz.getByRole("radio").first();
+    await option.focus();
+    await page.keyboard.press("Shift+Tab");
+    await expect(snippet).toBeFocused();
+    await expect(snippet).toHaveAccessibleName(`${language} 代码`);
+
+    if (id === "typeGuards") {
+      // 在真实窄屏长行上验证滚动，而不只检查 tabindex 属性。
+      expect(await snippet.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+      await page.keyboard.press("ArrowRight");
+      await expect.poll(() => snippet.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+    }
+
+    await page.keyboard.press("Tab");
+    await expect(option).toBeFocused();
+  }
+});

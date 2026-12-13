@@ -335,6 +335,11 @@
   background: transparent;
 }
 
+/* 外框会裁掉溢出内容，把键盘焦点轮廓画在代码块内侧。 */
+.quiz-snippet pre:focus-visible {
+  outline-offset: -3px;
+}
+
 .quiz-snippet pre code {
   font-family: var(--font-mono);
   font-size: var(--text-sm);

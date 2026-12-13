@@ -58,6 +58,10 @@ function initializeQuizUI(container: HTMLElement, quiz: QuizManager) {
     tag.textContent = lang === "python" ? "Python" : "TypeScript";
 
     const pre = document.createElement("pre");
+    // 题干代码保留原始缩进和长行，让键盘用户能进入代码块并用方向键滚动。
+    pre.tabIndex = 0;
+    pre.setAttribute("role", "group");
+    pre.setAttribute("aria-label", `${tag.textContent} 代码`);
     const codeEl = document.createElement("code");
     codeEl.textContent = code;
     pre.appendChild(codeEl);
