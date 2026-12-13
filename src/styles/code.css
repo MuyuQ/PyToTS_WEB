@@ -182,6 +182,20 @@
   overflow-y: hidden;
 }
 
+/* 并排时每个面板只有 28~37 个字符宽，而内容规范允许单行 48 个字符。
+   横向滚动会把长行的后半截藏在滚动条后面，对照就少了半截。
+   改为自动折行，续行保持缩进（规则与 Expressive Code 自带的 pre.wrap 一致）。
+   由 tests/e2e/code-compare.spec.ts 在多个宽度下守护。 */
+.code-compare__pane pre .ec-line .code {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  min-width: min(20ch, var(--ecMaxLine, 20ch));
+}
+
+.code-compare__pane pre .ec-line .code span.indent {
+  white-space: pre;
+}
+
 /* 面板头部已标注语言，块级徽标在此冗余 */
 .code-compare__pane pre[data-language]::after {
   content: none;

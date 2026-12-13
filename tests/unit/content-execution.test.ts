@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { formatWithOptions } from "node:util";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
-import { QUIZZES } from "../../src/data/quizzes";
+import { QUIZZES, quizIds } from "../../src/data/quizzes";
 
 const python = process.env.PYTHON ?? (process.platform === "win32" ? "python" : "python3");
 
@@ -37,6 +38,13 @@ function compileErrors(code: string): string[] {
     .map((diagnostic) => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
 }
 
+/** 所有题组里的预测题：题目声称的输出必须是代码真实跑出来的结果 */
+const predictionQuestions = quizIds().flatMap((id) =>
+  QUIZZES[id]
+    .filter((question) => question.questionType === "prediction")
+    .map((question) => ({ id, title: question.question, question }))
+);
+
 describe("题库与课程的可执行示例", { timeout: 30_000 }, () => {
   it("联合类型正确选项可以接受数字和字符串", () => {
     const answer = QUIZZES.types[2].options.find((option) => option.correct)!.text;
@@ -45,19 +53,26 @@ describe("题库与课程的可执行示例", { timeout: 30_000 }, () => {
     ).toEqual([]);
   });
 
-  it("两组字典题的正确选项与计数练习返回的普通对象一致", () => {
+  it("计数练习与测验中 Record 的下标访问约定一致", () => {
     const source = readFileSync("src/content/docs/paths/foundation/data-structures.mdx", "utf8");
-    // 练习先列出错例。只静态检查参考答案，不执行 MDX 中的代码。
     const solution = source.match(/```typescript\r?\n(function countWords[\s\S]*?)```/)?.[1];
     expect(solution).toBeDefined();
-    const checks = [QUIZZES.types, QUIZZES.dataStructures].map((group, index) => {
-      const question = group.find((q) => q.options.some((o) => o.text === "Map<string, number>"));
-      const type = question?.options.find((o) => o.correct)?.text;
-      expect(type).toBeDefined();
-      return `const counts${index}: ${type} = countWords(["tea"]);
-        const value${index}: number = counts${index}["tea"];`;
-    });
-    expect(compileErrors([solution, ...checks].join("\n"))).toEqual([]);
+    const question = QUIZZES.dataStructures.find((q) =>
+      q.options.some((o) => o.text === "Map<string, number>")
+    );
+    const answer = question?.options.find((o) => o.correct)?.text;
+    expect(answer).toBe("Record<string, number>");
+    // 类型系统课改成了 satisfies 对照题，直接从示例提取类型，并验证拼错键名的诊断。
+    const limits = QUIZZES.types.find((q) => q.codeSnippets?.typescript?.includes("type Limits ="));
+    const snippet = limits?.codeSnippets?.typescript ?? "";
+    expect(snippet.match(/type Limits = ([^;]+);/)?.[1]).toBe(answer);
+    expect(limits?.options.find((o) => o.correct)?.text).toMatch(/^\(2\)/);
+    expect(compileErrors(snippet)).toEqual([expect.stringContaining("retry")]);
+    expect(
+      compileErrors(`${solution}
+        const counts: ${answer} = countWords(["tea"]);
+        const value: number = counts["tea"];`)
+    ).toEqual([]);
   });
 
   it("模块测验和课程中的路径函数导入可通过类型检查", () => {
@@ -72,7 +87,7 @@ describe("题库与课程的可执行示例", { timeout: 30_000 }, () => {
     }
   });
 
-  it.each(QUIZZES.prediction)("预测题实际输出与正确选项一致：$question", (question) => {
+  it.each(predictionQuestions)("预测题实际输出与正确选项一致：[$id] $title", ({ question }) => {
     const outputs: { language: string; output: string }[] = [];
     if (question.codeSnippets?.python) {
       outputs.push({
@@ -89,7 +104,13 @@ describe("题库与课程的可执行示例", { timeout: 30_000 }, () => {
       }).outputText;
       runInNewContext(
         compiled,
-        { console: { log: (...values: unknown[]) => lines.push(values.map(String).join(" ")) } },
+        // 与真实 console.log 的输出格式保持一致（数组显示为 [ 1, 2 ]，而不是 1,2）
+        {
+          console: {
+            log: (...values: unknown[]) =>
+              lines.push(formatWithOptions({ breakLength: Infinity }, ...values)),
+          },
+        },
         { timeout: 1000 }
       );
       outputs.push({ language: "TypeScript", output: lines.join(", ") });

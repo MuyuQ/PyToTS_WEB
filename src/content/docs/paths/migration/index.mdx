@@ -18,17 +18,17 @@ import LessonProgressMarkers from "../../../../components/LessonProgressMarkers.
 
 <CardGrid>
   <Card title="1. 类型系统对比" icon="seti:typescript">
-    建立 Python 与 TypeScript 类型系统的映射
+    重建类型心智模型：TypeScript 只看值的形状
 
-    - 动态类型 vs 静态类型
-    - 联合类型与可选值
-    - 类型推断与类型注解
+    - 名义类型 vs 结构化类型
+    - interface 与 type、字面量类型、as const
+    - satisfies、unknown 与 Record
 
     [开始学习 →](types/)
 
   </Card>
 
-  <Card title="2. 函数与参数" icon="seti:function">
+  <Card title="2. 函数与参数" icon="puzzle">
     掌握函数定义与参数处理的差异
 
     - 默认参数
@@ -39,7 +39,7 @@ import LessonProgressMarkers from "../../../../components/LessonProgressMarkers.
 
   </Card>
 
-  <Card title="3. 模块与包管理" icon="seti:package">
+  <Card title="3. 模块与包管理" icon="download">
     理解 import/export 与 npm 生态
 
     - ESM 与 CommonJS
@@ -50,7 +50,7 @@ import LessonProgressMarkers from "../../../../components/LessonProgressMarkers.
 
   </Card>
 
-  <Card title="4. 异步编程" icon="seti:clock">
+  <Card title="4. 异步编程" icon="clock">
     从 asyncio 迁移到 Promise/async-await
 
     - 协程模型差异
@@ -61,7 +61,7 @@ import LessonProgressMarkers from "../../../../components/LessonProgressMarkers.
 
   </Card>
 
-  <Card title="5. 错误处理机制" icon="seti:alert">
+  <Card title="5. 错误处理机制" icon="warning">
     掌握错误捕获和处理的差异
 
     - try/except vs try/catch
@@ -72,7 +72,18 @@ import LessonProgressMarkers from "../../../../components/LessonProgressMarkers.
 
   </Card>
 
-  <Card title="6. 枚举与常量定义" icon="seti:enum">
+  <Card title="6. 生成器与迭代器" icon="analytics">
+    用 function* 与 yield 迁移 Python 的生成器与惰性序列
+
+    - 迭代协议与 Symbol.iterator
+    - 三个类型参数、yield*、清理时机
+    - 惰性工具函数与异步生成器
+
+    [开始学习 →](generators/)
+
+  </Card>
+
+  <Card title="7. 枚举与常量定义" icon="list-format">
     理解枚举类型和常量定义方式
 
     - Python Enum vs TypeScript enum
@@ -83,7 +94,7 @@ import LessonProgressMarkers from "../../../../components/LessonProgressMarkers.
 
   </Card>
 
-  <Card title="7. 字符串与正则处理" icon="seti:text">
+  <Card title="8. 字符串与正则处理" icon="magnifier">
     掌握字符串操作和正则表达式差异
 
     - f-string vs 模板字符串

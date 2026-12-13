@@ -24,7 +24,7 @@
 
 - 建议用 Node.js **22.23.4 或更新的 22.x**，与 CI 保持同一大版本。[package.json](../package.json) 声明 `^22.22.3 || ^24.16.0 || >=26.3.0`，但[锁文件](../package-lock.json)中的 Astro 7.4.2 要求至少 22.23.4。不要用 22.22.3 作为最低版本。
 - 使用所选 Node.js 随附的 npm，依赖通过仓库中的 `package-lock.json` 锁定。
-- 运行课程示例回归测试还需 Python 3.10+。Windows 默认使用 `python`，其他系统使用 `python3`，可通过 `PYTHON` 环境变量指定解释器路径。
+- 运行课程示例回归测试还需 Python 3.12+。Windows 默认使用 `python`，其他系统使用 `python3`，可通过 `PYTHON` 环境变量指定解释器路径。
 
 ### 本地开发
 
@@ -78,7 +78,7 @@ Practice self-checks (**我答对了**) are separate from progress export, impor
 
 - Use **Node.js 22.23.4 or a later 22.x release** to match the CI major version. [package.json](../package.json) declares `^22.22.3 || ^24.16.0 || >=26.3.0`, but Astro 7.4.2 in the [lockfile](../package-lock.json) requires at least 22.23.4. The declared 22.22.3 minimum is too low.
 - The npm version bundled with that Node.js release. Dependencies are locked in `package-lock.json`.
-- Python 3.10+ is required for executable content regression tests. Tests use `python` on Windows and `python3` elsewhere; set `PYTHON` to override the interpreter path.
+- Python 3.12+ is required for executable content regression tests. Tests use `python` on Windows and `python3` elsewhere; set `PYTHON` to override the interpreter path.
 
 ### Local Development
 

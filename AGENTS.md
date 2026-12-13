@@ -19,8 +19,8 @@ Python to TypeScript 双语学习站点。基于 Astro + Starlight 构建的静�
 │   │   ├── paths/           # 学习路径
 │   │   │   ├── preparation/ # 准备 2 课
 │   │   │   ├── foundation/  # 基础 5 课
-│   │   │   ├── migration/   # 迁移 7 课
-│   │   │   └── advanced/    # 进阶 8 课
+│   │   │   ├── migration/   # 迁移 8 课
+│   │   │   └── advanced/    # 进阶 9 课
 │   │   ├── handbook/        # 速查手册
 │   │   └── practice/        # 练习测验
 │   ├── data/                # 测验题库 (quizzes.ts)
@@ -56,12 +56,18 @@ Python to TypeScript 双语学习站点。基于 Astro + Starlight 构建的静�
 - **链接规范**: 内容内部链接必须使用相对路径（站点部署在 `/PyToTS_WEB/` 子路径，根相对链接会 404，由 `npm run linkcheck` 在构建产物上强制校验）
 - **高亮与提示**: 提示/答案要点使用 `:::note` / `:::tip` aside，不要自定义彩色块
 - **双语对照**: 直接相邻且短小（≤20 行、单行 ≤48 字符）的 Python→TypeScript 代码对使用 `CodeCompare` 组件（`import CodeCompare from "../../../../components/CodeCompare.astro"`，注意相对深度；超限由 `npm run lint:content` 强制）；长代码保持上下排列，依赖代码块语言徽标
+- **卡片图标**: `Card` 的 `icon` 只能取 Starlight 内置图标名（`puzzle`、`code-branch`、`clock` 等）或 `seti:` 文件图标（`seti:typescript`、`seti:python`）；写错的名字构建不报错，页面上渲染成空白方块（由 `tests/a11y/dist.test.ts` 的空 svg 检查强制）
+- **正文干净**: 工具输出的结尾标记（如 `(End of file - total 73 lines)`）不能被抄进文件，会原样渲染到页面上（由 `npm run lint:content` 强制）
 
 ### 代码示例
 
 - 双语对照：Python 在上，TypeScript 在下
 - 注释使用 `#` (Python) 和 `//` (TypeScript)
 - 变量命名保持一致（如都用 `nums` 而不是 `arr`）
+- **代码块自洽**: 每个代码块不依赖前一个代码块里的变量，单独就能通过检查。`tests/unit/lesson-snippets.test.ts` 的 `GUARDED_LESSONS` 名单里的课程受强制守护（TS 代码块 strict 类型检查 + 转译后交给 node 执行，Python 代码块实际执行）；新写或重写的课程必须进名单，可先跑 `npm run lint:snippets` 预检
+- **三种标记**: 故意写错的单行，在上一行加 `// @ts-expect-error`；整块有错的练习题，围栏信息串加 `expect-error`（` ```typescript expect-error `）；演示运行时错误的代码块，加 `expect-throw`
+- **测试代码块**: 整块是一个测试文件时，在围栏信息串写 `vitest`（TS）或 `pytest`（Python），检查器会写成文件交给测试框架运行，要求至少有一个测试且全部通过；演示失败输出的用 `vitest-fail` / `pytest-fail`，要求至少有一个测试失败。这类代码块不走普通执行检查（只定义测试函数等于什么都没跑）。未装 pytest 时退回语法检查
+- **输出属实**: 注释里写的输出（`// 3.142 6`）必须与实际运行结果一致；外部数据用真实的值或 `unknown` 演示，不要用 `declare` 造一个运行时并不存在的值再调用它
 
 ### 测验题目
 

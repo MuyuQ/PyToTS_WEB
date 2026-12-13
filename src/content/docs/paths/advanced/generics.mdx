@@ -4,33 +4,106 @@ kind: lesson
 level: advanced
 topic: generics
 difficulty: medium
-prerequisites: ["classes-objects", "functions-basics"]
-python_tags: ["TypeVar", "Generic", "Callable"]
-ts_tags: ["generic", "T", "extends", "infer"]
-description: 掌握 TypeScript 泛型的核心概念和高级用法
+prerequisites: ["classes-objects", "functions-basics", "types"]
+python_tags: ["TypeVar", "Generic", "bound", "covariant", "Protocol", "ParamSpec"]
+ts_tags: ["generic", "extends", "keyof", "infer", "variance", "type inference"]
+description: 类型参数如何由实参推断、extends 约束了什么、可变性从何而来，以及编译之后泛型去了哪里
 sidebar:
   order: 1
 ---
 
+import CodeCompare from "../../../../components/CodeCompare.astro";
+
 ## 场景与问题
 
-同一个 `first` 要支持订单列表和商品列表，返回类型也要跟着列表元素变化。这是泛型要保存的联系。Python 早已有 `TypeVar` 与 `Generic`；3.12 新增了更简洁的类型参数语法。这里采用前者，便于对照。
+写一个函数返回容器里的第一项。不用泛型只有两条路，两条都不理想：
+
+```typescript
+// 写法一：用联合类型兜底。能编译，但各种类型混在返回值里
+function firstLoose(items: (string | number)[]): string | number {
+  return items[0];
+}
+
+const name = firstLoose(["a", "b"]); // 类型仍是 string | number
+// @ts-expect-error 编译器无法确定 name 一定是字符串
+const upper: string = name.toUpperCase();
+
+// 写法二：每种类型复制一份。类型准确，但实现要维护多遍
+function firstNumber(items: number[]): number {
+  return items[0];
+}
+function firstString(items: string[]): string {
+  return items[0];
+}
+```
+
+:::note[示例里的 `@ts-expect-error`]
+本课起，故意写错的行上方会有 `// @ts-expect-error`。它告诉编译器「下一行是有意写错的」，于是示例可以原样粘贴编译；而一旦下一行不再报错，这条注释自己反而会报错——示例因此不会悄悄过期。
+:::
+
+两条路缺的是同一件事：**调用时传进来的是什么类型**。泛型用一个「类型参数」把这条信息从实参带到返回值：
+
+```typescript
+function first<T>(items: T[]): T {
+  return items[0];
+}
+
+const name = first(["a", "b"]); // T 推断为 string
+const score = first([90, 85, 77]); // T 推断为 number
+
+const upper: string = name.toUpperCase(); // 类型足够准确，不再需要压错
+const total: number = score * 2;
+```
+
+同一份实现，`first(["a", "b"])` 返回 `string`，`first([90, 85])` 返回 `number`。下面先把「类型参数到底是什么」说清楚，再逐项对照 Python。
+
+## 核心概念：类型参数是编译期的形参
+
+函数有两种参数，它们的工作方式很像，只是发生在不同的时间：
+
+| 对比项   | 值参数（如 `items`）          | 类型参数（如 `T`）               |
+| -------- | ----------------------------- | -------------------------------- |
+| 何时确定 | 运行时，由调用方传入实参      | 编译期，由实参类型推断或显式写出 |
+| 函数体能 | 读取、计算、返回              | 只能参与类型层面的推导           |
+| 事先了解 | 取决于注解（如 `items: T[]`） | 只取决于约束 `T extends ...`     |
+| 编译之后 | 仍然存在                      | 被擦除，产物里找不到 `T`         |
+
+由此得到三条贯穿全课的推论：
+
+1. **类型参数只在编译期存在**。运行时不能判断「这个值是不是 T」，也不能对 `T` 调用方法。
+2. **函数体对 `T` 的了解全部来自约束**。没有约束的 `T`，编译器只知道「是某种类型」，连 `.length` 都不能访问。
+3. **类型参数的用途是传递信息**。它把实参的类型从输入端带到输出端；如果输出端用不到这个信息，泛型就是多余的。
 
 ## Python 回顾
 
-```python
-from typing import TypeVar, Generic, List
+### 1. TypeVar 与 Generic
 
-T = TypeVar('T')
+Python 的泛型先声明一个类型变量，再在注解里引用它：
 
-# 泛型函数
-def first(items: List[T]) -> T:
+<CodeCompare
+  py={`from typing import TypeVar
+T = TypeVar("T")
+def first(items: list[T]) -> T:
     return items[0]
+names = first(["a", "b"])  # str`}
+  ts={`function first<T>(items: T[]): T {
+  return items[0];
+}
+const names = first(["a", "b"]); // string`}
+  caption="同一个 first：Python 先声明 TypeVar，TypeScript 把类型参数直接写在函数名之后"
+/>
 
-# 泛型类
+泛型类通过继承 `Generic[T]` 声明：
+
+```python
+from typing import Generic, TypeVar
+
+T = TypeVar("T")
+
+
 class Stack(Generic[T]):
     def __init__(self) -> None:
-        self._items: List[T] = []
+        self._items: list[T] = []
 
     def push(self, item: T) -> None:
         self._items.append(item)
@@ -38,23 +111,254 @@ class Stack(Generic[T]):
     def pop(self) -> T:
         return self._items.pop()
 
-# 使用
+
 stack = Stack[int]()
 stack.push(1)
-stack.push(2)
-print(stack.pop())  # 2
+print(stack.pop())  # 1
 ```
+
+对应的 TypeScript 写法见下文[泛型类与泛型接口](#3-泛型类与泛型接口)。两者最直观的差别在 `pop` 的返回类型：Python 的 `list.pop` 在空栈时抛 `IndexError`，所以可以放心返回 `T`；TypeScript 的数组 `pop` 在空栈时返回 `undefined`，返回类型只能写成 `T | undefined`。
+
+### 2. 约束：bound 与取值受限
+
+Python 用 `bound=` 限制类型变量的范围，常配合 `Protocol` 只描述结构、不要求继承：
+
+```python
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Protocol, TypeVar
+
+
+# 协议只描述结构：有 name 属性即可，不需要显式继承
+class Named(Protocol):
+    name: str
+
+
+N = TypeVar("N", bound=Named)
+
+
+def longest_name(items: Sequence[N]) -> N:
+    return max(items, key=lambda item: len(item.name))
+
+
+@dataclass
+class City:
+    name: str
+    population: int
+
+
+city = longest_name([City("Ada", 1), City("Springfield", 2)])
+print(city.name, city.population)  # Springfield 2
+```
+
+`city` 的类型仍是 `City` 而不是 `Named`——这正是泛型的作用：约束只决定「什么能传进来」，返回值保留调用方给出的具体类型。
+
+另一种写法是**取值受限**的类型变量，它列举的是几个具体类型：
+
+```python
+from typing import TypeVar
+
+# 只能取 str 或 bytes，且结果会被抹平到这几个类型本身
+AnyStr = TypeVar("AnyStr", str, bytes)
+
+
+def double(value: AnyStr) -> AnyStr:
+    return value + value
+
+
+print(double("ab"), double(b"ab"))  # abab b'abab'
+```
+
+:::caution[两种约束不是一回事]
+`TypeVar("N", bound=Named)` 表达的是子类型关系：传 `City`，`N` 就是 `City`。`TypeVar("T", int, str)` 是取值受限：传 `True`，类型检查器会把 `T` 记成 `int` 而不是 `bool`。TypeScript 只有一种 `extends`，语义对应前者。
+:::
+
+### 3. 方差：covariant 与 contravariant
+
+类型检查器需要回答一个问题：`Box[Dog]` 能不能当 `Box[Animal]` 用？Python 要求在类型变量上**显式声明**：
+
+```python
+from typing import Generic, TypeVar
+
+
+class Animal:
+    pass
+
+
+class Dog(Animal):
+    pass
+
+
+T_co = TypeVar("T_co", covariant=True)
+T_contra = TypeVar("T_contra", contravariant=True)
+
+
+class Box(Generic[T_co]):
+    """只读容器：T_co 只出现在返回位置，声明为协变"""
+
+    def __init__(self, item: T_co) -> None:
+        self._item = item
+
+    def get(self) -> T_co:
+        return self._item
+
+
+class Sink(Generic[T_contra]):
+    """只写消费者：T_contra 只出现在参数位置，声明为逆变"""
+
+    def put(self, item: T_contra) -> None:
+        print("received:", type(item).__name__)
+
+
+dog_box: Box[Dog] = Box(Dog())
+animal_box: Box[Animal] = dog_box  # 协变：Box[Dog] 可当 Box[Animal] 用
+
+animal_sink: Sink[Animal] = Sink()
+dog_sink: Sink[Dog] = animal_sink  # 逆变：Sink[Animal] 可当 Sink[Dog] 用
+dog_sink.put(Dog())
+```
+
+声明不是随意的：把 `T_co` 用在方法参数上，类型检查器会报 `Cannot use a covariant type variable as a parameter`。Python 用这层人工声明来保证容器读写的安全性；TypeScript 走的是另一条路，见下文「差异与常见陷阱」第 8 条。
+
+### 4. 新语法与进阶类型变量
+
+Python 3.12 起（PEP 695），类型参数可以直接写在函数或类名之后，不再需要事先声明：
+
+```python
+# Python 3.12+
+def last[T](items: list[T]) -> T:
+    return items[-1]
+
+
+class Stack[T]:
+    def __init__(self) -> None:
+        self._items: list[T] = []
+
+    def push(self, item: T) -> None:
+        self._items.append(item)
+
+    def pop(self) -> T:
+        return self._items.pop()
+
+
+numbers = last([1, 2, 3])
+stack = Stack[str]()
+stack.push("a")
+print(numbers, stack.pop())  # 3 a
+```
+
+装饰器一类的「包装函数」需要描述**整个参数列表**，这时用到 `ParamSpec`：
+
+```python
+# Python 3.12+
+from collections.abc import Callable
+
+
+def logged[**P, R](func: Callable[P, R]) -> Callable[P, R]:
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        print("calling", func.__name__)
+        return func(*args, **kwargs)
+
+    return wrapper
+
+
+@logged
+def add(a: int, b: int) -> int:
+    return a + b
+
+
+print(add(1, 2))  # calling add / 3
+```
+
+`P` 捕获了 `add` 的参数列表 `(a: int, b: int)`，于是 `add("x", 2)` 这类错误调用依然会被检查器拦下——如果 `wrapper` 的注解只写 `*args: object`，检查就丢了。Python 3.13 起（PEP 696）类型参数还支持默认值，写法是 `def decode[T = str](raw: bytes) -> T`。
 
 ## TypeScript 等价写法
 
+### 1. 泛型函数与类型推断
+
 ```typescript
-// 泛型函数
-function first<T>(items: T[]): T | undefined {
+// 类型参数写在函数名之后；调用时通常不必写，编译器从实参推断
+function first<T>(items: readonly T[]): T {
   return items[0];
 }
 
-// 泛型类
-class Stack<T> {
+const name = first(["a", "b"]); // T 推断为 string
+const score = first([90, 85, 77]); // T 推断为 number
+
+// 推断结果就是真实类型，可以直接参与后续运算
+const upper: string = name.toUpperCase();
+const total: number = score * 2;
+
+// 箭头函数同样可以带类型参数
+const last = <T>(items: readonly T[]): T => items[items.length - 1];
+// 注意：在 .tsx 文件里要写成 <T,>，多出的逗号用来避免被当成 JSX 标签
+
+// 实参给不出足够信息时，可以显式指定类型参数
+const none = first<string>([]); // 类型是 string，运行时其实是 undefined
+```
+
+最后一行值得多看一眼：显式写出的类型参数是调用方的**断言**，编译器不会替代码核对它。`first<string>([])` 越界返回了 `undefined`，类型却仍然是 `string`。
+
+### 2. 用 extends 写约束
+
+```typescript
+// 约束只说明 T 至少具备什么能力；约束之外的内容一概不能使用
+function logLength<T extends { length: number }>(value: T): T {
+  console.log(value.length);
+  return value;
+}
+
+logLength("hello"); // 字符串有 length
+logLength([1, 2, 3]); // 数组有 length
+logLength({ length: 10 }); // 对象字面量有 length
+// @ts-expect-error number 没有 length，不满足约束
+logLength(123);
+```
+
+与 Python 的 `bound` 对比，最大的差别是约束**按结构匹配**，不需要先声明协议：
+
+<CodeCompare
+  py={`from typing import Protocol, TypeVar
+class Named(Protocol):
+    name: str
+N = TypeVar("N", bound=Named)
+def name_of(item: N) -> str:
+    return item.name`}
+  ts={`function nameOf<T extends { name: string }>(
+  item: T
+): string {
+  return item.name;
+}`}
+  caption="Python 的约束指向一个具名协议；TypeScript 的约束直接写在签名里，任何带 name: string 的类型都满足"
+/>
+
+最常用的一类约束是「`K` 必须是 `T` 的某个键」。有了它，`obj[key]` 的类型就能精确算出：
+
+```typescript
+function pick<T, K extends keyof T>(obj: T, key: K): T[K] {
+  return obj[key];
+}
+
+const user = { id: 7, name: "Ada", admin: false };
+
+const id = pick(user, "id"); // number
+const name = pick(user, "name"); // string
+// @ts-expect-error "email" 不是 user 的键，在调用处被拦下
+pick(user, "email");
+```
+
+`T[K]` 叫索引访问类型，意思是「`T` 中键为 `K` 的那个属性的类型」。Python 的类型注解表达不了这层关系——`obj: T, key: str` 之间没有关联，返回类型只能写成宽泛的 `object`。
+
+### 3. 泛型类与泛型接口
+
+```typescript
+interface Stack<T> {
+  push(item: T): void;
+  pop(): T | undefined;
+  readonly size: number;
+}
+
+class ArrayStack<T> implements Stack<T> {
   private items: T[] = [];
 
   push(item: T): void {
@@ -65,97 +369,294 @@ class Stack<T> {
     return this.items.pop();
   }
 
-  // 查看栈顶元素但不弹出
-  peek(): T | undefined {
-    return this.items[this.items.length - 1];
+  get size(): number {
+    return this.items.length;
   }
 }
 
-// 使用
-const stack = new Stack<number>();
+const stack = new ArrayStack<number>();
 stack.push(1);
-stack.push(2);
-console.log(stack.pop()); // 2
-
-// 空栈没有初始元素，显式指定允许的类型
-const stack2 = new Stack<string>();
-stack2.push("hello");
+// @ts-expect-error 类型参数在创建实例时已经确定为 number
+stack.push("2");
 ```
+
+类型参数在 `new ArrayStack<number>()` 这一刻固定下来，此后这个实例的所有方法都受它约束。Python 的 `Stack[int]()` 表达的是同一件事，只是检查发生在类型检查器里，而不是解释器里。
+
+### 4. 多个类型参数与默认值
+
+```typescript
+// A、B 各自推断，返回类型把两边的信息都带上
+function merge<A extends object, B extends object>(first: A, second: B): A & B {
+  return { ...first, ...second };
+}
+
+const merged = merge({ id: 7 }, { name: "Ada" });
+const id: number = merged.id;
+const name: string = merged.name;
+
+// 默认类型参数：调用方不指定时的兜底，必须排在类型参数列表的最后
+interface ApiResponse<T = unknown> {
+  code: number;
+  data: T;
+}
+
+const fallback: ApiResponse = { code: 0, data: "plain text" };
+const user: ApiResponse<{ id: number }> = {
+  code: 0,
+  data: { id: 7 },
+};
+```
+
+默认值选 `unknown` 而不是具体类型：`data` 的类型不明时，使用前必须先收窄，检查链不会断（收窄的办法见[类型守卫与收窄](../type-guards/)）。
+
+### 5. 条件类型与 infer
+
+```typescript
+// 条件类型：类型层面的三元表达式
+type IsString<T> = T extends string ? true : false;
+
+type Yes = IsString<string>; // true
+type No = IsString<number>; // false
+
+// infer 出现在 extends 右侧，把匹配到的那部分类型捕获成新的类型变量
+type UnwrapPromise<T> = T extends Promise<infer R> ? R : T;
+
+type Num = UnwrapPromise<Promise<number>>; // number
+type Str = UnwrapPromise<string>; // string，没匹配上就原样返回
+```
+
+条件类型是 Python 类型注解完全没有的能力。本课只要求读懂它们；映射类型、模板字面量类型和递归类型的写法在[类型编程](../type-programming/)一课展开，内置工具类型的用法见[工具类型详解](../utility-types/)。
 
 ## 差异与常见陷阱
 
-### 1. 泛型约束
+### 1. 未约束的 T 不能访问属性
 
 ```typescript
-// 要求 T 必须有 length 属性
-function logLength<T extends { length: number }>(arg: T): T {
-  console.log(arg.length);
-  return arg;
+// 照搬 Python 的经验：函数体里直接调用方法，靠鸭子类型
+function shoutBroken<T>(value: T): string {
+  // @ts-expect-error 未约束的 T 上不存在 upper 方法
+  return value.upper();
 }
 
-// 可以使用
-logLength("hello"); // ✓ 字符串有 length
-logLength([1, 2, 3]); // ✓ 数组有 length
-logLength({ length: 10 }); // ✓ 对象有 length
-
-// 错误
-// logLength(123);         // ✗ number 没有 length
-```
-
-### 2. 多泛型参数
-
-```typescript
-// 键值对映射
-function mapToArray<K, V>(map: Map<K, V>): [K, V][] {
-  return Array.from(map.entries());
+// 改法一：把需要的能力写进约束
+function shoutConstrained<T extends { toUpperCase(): string }>(value: T): string {
+  return value.toUpperCase();
 }
 
-// 使用
-const userMap = new Map<string, number>();
-userMap.set("Alice", 25);
-userMap.set("Bob", 30);
-
-const pairs = mapToArray(userMap);
-// pairs: [string, number][]
+// 改法二：只处理字符串，就不需要泛型
+function shout(value: string): string {
+  return value.toUpperCase();
+}
 ```
 
-### 3. 默认泛型参数
+Python 的函数体里 `value.upper()` 想写就写，传入的对象有没有这个方法要等运行时才知道。TypeScript 要求在签名里就把「允许调用什么」写清楚，并且声明必须对**所有**可能的 `T` 成立——调用处只传字符串也不能例外。顺带记住：TypeScript 的字符串方法叫 `toUpperCase()`，不是 Python 的 `upper()`。
+
+### 2. 类型参数只出现一次时，不需要泛型
 
 ```typescript
-// 可以设置默认值
-interface Container<T = string> {
-  value: T;
+// 类型参数只在参数位置出现一次，没有把任何信息带到输出
+function padLeftGeneric<T extends string | number>(value: T, width: number): string {
+  return String(value).padStart(width, " ");
 }
 
-const c1: Container = { value: "hello" }; // T 默认为 string
-const c2: Container<number> = { value: 42 }; // T 显式指定为 number
+// 同样的行为，联合类型更短也更直白
+function padLeft(value: string | number, width: number): string {
+  return String(value).padStart(width, " ");
+}
+
+console.log(`[${padLeft(7, 3)}]`, `[${padLeft("7", 3)}]`); // [  7] [  7]
 ```
 
-### 4. 条件类型（TypeScript 特有）
+判断方法很简单：把 `<T>` 去掉、把 `T` 换成它的约束，如果签名没有任何损失，这个泛型就只是装饰。
+
+### 3. 约束太宽，等于没有约束
 
 ```typescript
-// 根据类型选择不同结果
-type IsString<T> = T extends string ? true : false;
+function nameOfObject<T extends object>(value: T): string {
+  // @ts-expect-error 约束只保证是对象，不保证有 name 属性
+  return value.name;
+}
 
-type A = IsString<string>; // true
-type B = IsString<number>; // false
-
-// 实际应用：提取 Promise 返回值
-type UnwrapPromise<T> = T extends Promise<infer R> ? R : T;
-
-type C = UnwrapPromise<Promise<number>>; // number
-type D = UnwrapPromise<string>; // string
+// 把真正需要的结构写进约束
+function nameOfNamed<T extends { name: string }>(value: T): string {
+  return value.name;
+}
 ```
+
+`extends object`、`extends unknown` 这类约束几乎不提供信息。约束写得越具体，函数体里能安全使用的成员就越多。
+
+### 4. extends 表达的是结构，不是继承
+
+```typescript
+interface HasLength {
+  length: number;
+}
+
+function total<T extends HasLength>(items: T[]): number {
+  return items.reduce((sum, item) => sum + item.length, 0);
+}
+
+// 下面两种类型都从未声明 extends HasLength，但结构上满足约束
+console.log(total(["a", "bb", "ccc"])); // 6
+console.log(total([{ length: 1 }, { length: 2 }])); // 3
+```
+
+同一个关键字有两种含义：类上的 `class Dog extends Animal` 是继承；类型参数上的 `T extends HasLength` 是约束，读作「`T` 可以赋值给 `HasLength`」。它检查的是结构，不要求继承关系——这与 Python 的 `Protocol` 思路一致，只是不需要给这个结构起名字。
+
+### 5. 静态成员拿不到类的类型参数
+
+```typescript
+class Box<T> {
+  constructor(public value: T) {}
+
+  // 静态方法需要自己的类型参数：类的 T 要等实例化之后才存在
+  static of<T>(value: T): Box<T> {
+    return new Box(value);
+  }
+}
+
+const boxed = Box.of(42); // Box<number>
+const n: number = boxed.value;
+```
+
+写成 `static of(value: T): Box<T>` 会报错 `Static members cannot reference class type parameters`：静态成员属于类本身，此时还没有任何实例，`T` 无从得知。
+
+### 6. 编译之后没有 T，不能做运行时判断
+
+```typescript
+// 编译产物里不存在 T，以下写法都无法成立：
+//   value instanceof T
+//   new T()
+//   typeof T
+
+// 想在运行时按类型判断，把构造函数当作普通参数（值）传进来
+function isInstance<T>(value: unknown, ctor: new () => T): value is T {
+  return value instanceof ctor;
+}
+
+class Dog {
+  bark(): string {
+    return "woof";
+  }
+}
+
+const pet: unknown = new Dog();
+const text: unknown = "{}";
+
+if (isInstance(pet, Dog)) {
+  console.log(pet.bark()); // 这个分支里 pet 已收窄为 Dog
+}
+console.log(isInstance(text, Dog)); // false
+```
+
+Python 的 `TypeVar` 同样只服务于静态检查，运行时也拿不到它；区别在于 Python 里鸭子类型让「先调用、出事再说」成为习惯，而 TypeScript 从源头就不允许对类型参数做任何运行时操作。`new () => T` 表示「一个不需要参数、返回 `T` 的构造函数」。
+
+### 7. 推断失败不会报错，类型只会悄悄变宽
+
+```typescript
+function wrap<T>(value: T): { value: T } {
+  return { value };
+}
+
+// 空数组没有元素可供推断，T 落到 never
+const empty = wrap([]);
+const impossible: never[] = empty.value;
+
+// any 流进泛型之后，推断结果也是 any，检查链在这里断开
+const parsed = wrap(JSON.parse("[1, 2]"));
+const wrong: string = parsed.value; // 编译通过，运行时其实是数组
+```
+
+这是 TypeScript 比 Python 检查器更「宽松」的地方：mypy 遇到 `x = []` 会报 `Need type annotation`，逼调用方补上类型；TypeScript 遇到 `[]`、`JSON.parse` 的结果时一声不吭。应对办法有两步：空容器用显式类型参数（`wrap<number[]>([])`），外部数据先用类型守卫收窄再进入泛型。
+
+### 8. 可变性：TypeScript 自动推导，而且有意不追求完全可靠
+
+```typescript expect-throw
+class Animal {
+  name = "animal";
+}
+
+class Dog extends Animal {
+  bark(): string {
+    return "woof";
+  }
+}
+
+const dogs: Dog[] = [new Dog()];
+const animals: Animal[] = dogs; // 合法：数组按协变处理
+animals.push(new Animal()); // 往 Dog[] 里放进了一个 Animal
+dogs[1].bark(); // 编译通过，运行时抛出 TypeError
+
+// 只读数组没有 push，同样的赋值方向就是安全的
+const readonlyDogs: readonly Dog[] = [new Dog()];
+const readonlyAnimals: readonly Animal[] = readonlyDogs;
+```
+
+Python 里 `animals: list[Animal] = dogs` 是类型检查器明确拒绝的写法——PEP 484 规定 `list` 不变。TypeScript 的数组却是协变的，于是上面这段代码能通过编译，却在运行时崩溃。根源在于 `Array<T>` 的 `push` 是用方法语法声明的，而**用方法语法声明的参数，在比较两个对象类型时按双变处理**：
+
+```typescript
+class Animal {
+  name = "animal";
+}
+
+class Dog extends Animal {
+  bark(): string {
+    return "woof";
+  }
+}
+
+// 方法简写语法：比较两个对象类型时，参数按双变处理
+interface AnimalFeeder {
+  feed(pet: Animal): string;
+}
+
+interface DogFeeder {
+  feed(pet: Dog): string;
+}
+
+const dogFeeder: DogFeeder = { feed: () => "dog food" };
+const animalFeeder: AnimalFeeder = dogFeeder; // 通过，尽管 feed 只会喂狗
+
+// 函数属性语法：strict 模式下参数按逆变检查
+interface StrictAnimalFeeder {
+  feed: (pet: Animal) => string;
+}
+
+interface StrictDogFeeder {
+  feed: (pet: Dog) => string;
+}
+
+const strictDogFeeder: StrictDogFeeder = { feed: () => "dog food" };
+// @ts-expect-error 函数属性按逆变检查：只会喂狗的喂食器不能当「喂任意动物」用
+const strictAnimalFeeder: StrictAnimalFeeder = strictDogFeeder;
+
+// 双变只发生在对象类型互相比较时；把方法单独取出来，就回到 strict 规则
+// @ts-expect-error 单独的方法值赋给函数类型，参数按逆变检查
+const extracted: (pet: Animal) => string = dogFeeder.feed;
+```
+
+| 对比项   | Python                                     | TypeScript                                       |
+| -------- | ------------------------------------------ | ------------------------------------------------ |
+| 如何指定 | 在 `TypeVar` 上显式声明 `covariant` 等     | 不声明，按成员的结构自动推导                     |
+| 谁来保证 | 检查器拒绝与声明不符的用法                 | 方法参数双变，放行了一些运行时不安全的赋值       |
+| 可变容器 | `list[T]` 不变                             | `T[]` 协变；只有 `readonly T[]` 是安全的只读序列 |
+| 方法参数 | 按声明检查，协变类型参数不能出现在参数位置 | 方法语法双变；函数属性语法在 strict 下逆变       |
+
+实际建议：泛型接口如果只读，可以放心地按协变传递；一旦带写入方法，就不要依赖「`Box<Dog>` 可以赋给 `Box<Animal>`」这类方向推理，需要严格检查时改用函数属性语法或 `readonly T[]`。TypeScript 4.7 起允许在类型别名和接口的类型参数上写 `out` / `in`（如 `type Producer<out T> = ...`），但那只是给编译器的提示，不改变规则。
 
 ## 优势对比
 
-| 特性     | Python                    | TypeScript |
-| -------- | ------------------------- | ---------- |
-| 语法     | `TypeVar('T')`            | `<T>`      |
-| 约束     | `TypeVar('T', bound=...)` | `extends`  |
-| 默认参数 | 不支持                    | 支持       |
-| 条件类型 | 不支持                    | 支持       |
-| 类型推断 | 有限                      | 强大       |
+| 维度               | Python                                              | TypeScript                                   |
+| ------------------ | --------------------------------------------------- | -------------------------------------------- |
+| 声明语法           | 先 `T = TypeVar("T")` 再引用；3.12+ 可写 `def f[T]` | `<T>` 直接写在函数、类、接口名之后           |
+| 约束               | `TypeVar("T", bound=Named)`                         | `T extends Named`，按结构匹配                |
+| 取值受限           | `TypeVar("T", int, str)`，结果抹平到列举的类型      | 没有单独语法，`T extends` 保持实参的真实类型 |
+| 默认类型           | 3.13+ 支持（PEP 696）                               | `T = unknown`，必须排在最后                  |
+| 键约束             | 无法表达「K 是 T 的键」                             | `K extends keyof T` 与 `T[K]`                |
+| 可变性             | 显式声明，检查器强制                                | 自动推导，方法参数双变                       |
+| 条件类型与 `infer` | 不支持                                              | 支持                                         |
+| 检查时机           | 外部检查器（mypy、pyright），解释器不检查           | 编译器内置，`tsc --noEmit` 即可检查          |
+| 运行时             | 类型参数被擦除，`list[int]` 只是别名                | 类型参数被擦除，产物是纯 JavaScript          |
 
 ## 试试看
 
@@ -178,7 +679,7 @@ console.log(typeof identify(42), typeof identify("ts"));
 
 `T` 由实参推断：传 `42` 时是 `number`，传 `"ts"` 时是 `string`，编译器据此检查返回值；但编译成 JavaScript 后泛型信息被擦除，`identify` 只是原样返回参数的函数。`typeof` 看到的是运行时真正的值，不是 `T` 这个类型变量。
 
-**Python 里会怎样、为什么会想错**：Python 的 `TypeVar` 同样只服务于静态检查，运行时 `type(x)` 拿到的也是真实类型；但 `T` 写得像个变量，容易误以为能在运行时判断它、或对它调用方法。泛型是写给编译器的约束，不是运行时对象。
+**Python 里会怎样、为什么会想错**：Python 的 `TypeVar` 同样只服务于静态检查，运行时 `type(x)` 拿到的也是真实类型；但 `T` 写得像个变量，容易误以为能在运行时判断它、或对它调用方法。泛型是写给类型检查器的约束，不是运行时对象。
 
 </details>
 
@@ -186,7 +687,7 @@ console.log(typeof identify(42), typeof identify("ts"));
 
 下面代码有一个错误，能找到吗？
 
-```typescript
+```typescript expect-error
 function shout<T>(value: T): string {
   return value.upper(); // 想调用 Python 熟悉的字符串方法
 }
@@ -203,36 +704,97 @@ console.log(shout("hello"));
 
 ```typescript
 // 1. 用 extends 明确约束 T 必须具备该方法
-function shout<T extends { upper(): string }>(value: T): string {
-  return value.upper();
+function shout<T extends { toUpperCase(): string }>(value: T): string {
+  return value.toUpperCase();
 }
 
 // 2. 本来只处理字符串，就别用泛型
-function shout(value: string): string {
+function shoutLoud(value: string): string {
   return value.toUpperCase();
 }
 ```
 
 顺带一个差异：TypeScript 的字符串方法叫 `toUpperCase()`，不是 Python 的 `upper()`。
 
-**Python 里会怎样、为什么会想错**：Python 靠鸭子类型，函数体里 `value.upper()` 想写就写，传进来的对象有没有这个方法要等运行才知道；TypeScript 要求在声明时就把「允许调用什么」写进约束。本课的 `extends { length: number }` 就是同一招。
+**Python 里会怎样、为什么会想错**：Python 靠鸭子类型，函数体里 `value.upper()` 想写就写，传进来的对象有没有这个方法要等运行才知道；TypeScript 要求在声明时就把「允许调用什么」写进约束。
+
+</details>
+
+### 找错误：调用处的问题
+
+这次函数本身没有问题，两个调用里有一个会报错，是哪一个？
+
+```typescript expect-error
+function getValues<T, K extends keyof T>(obj: T, keys: K[]): T[K][] {
+  return keys.map((key) => obj[key]);
+}
+
+const settings = { theme: "dark", fontSize: 14 };
+
+console.log(getValues(settings, ["theme", "fontSize"]));
+console.log(getValues(settings, ["theme", "lang"]));
+```
+
+<details>
+<summary>点击查看答案</summary>
+
+第二个调用报错：`"lang"` 不是 `settings` 的键。`K` 被推断为 `"theme" | "lang"`，而约束 `K extends keyof T` 要求每个成员都是 `T` 的键，于是在调用处被拦下。
+
+这正是 `K extends keyof T` 的价值：拼错键名在编译期暴露，而不是在运行时悄悄得到一堆 `undefined`。Python 里 `settings["lang"]` 只有运行时才会抛 `KeyError`，类型检查器帮不上忙。
+
+</details>
+
+### 预测类型
+
+下面的三个调用，哪个通不过编译？
+
+```typescript expect-error
+class Animal {
+  name = "animal";
+}
+
+class Dog extends Animal {
+  bark(): string {
+    return "woof";
+  }
+}
+
+function adopt<T extends Animal>(pet: T): T {
+  return pet;
+}
+
+const a = adopt(new Dog()); // (1)
+const b: Dog = adopt(new Animal()); // (2)
+const c: Animal = adopt({ name: "pluto" }); // (3)
+```
+
+<details>
+<summary>点击查看答案</summary>
+
+只有 (2) 报错。
+
+- (1) `T` 推断为 `Dog`，返回 `Dog`。
+- (2) 实参是 `Animal`，`T` 推断为 `Animal`，返回值也是 `Animal`——赋给 `Dog` 类型的变量时缺少 `bark`。变量注解不会反过来影响推断。
+- (3) 对象字面量没有继承 `Animal`，但结构上满足约束（有 `name: string`），`T` 推断为 `{ name: string }`，可以赋给 `Animal`。
 
 </details>
 
 ## 练习
 
+### 练习 1：泛型类
+
 将以下 Python 代码转换为 TypeScript：
 
 ```python
-from typing import TypeVar, Generic, Dict, Optional
+from typing import Generic, Optional, TypeVar
 
-T = TypeVar('T')
-K = TypeVar('K')
-V = TypeVar('V')
+K = TypeVar("K")
+V = TypeVar("V")
+
 
 class Cache(Generic[K, V]):
-    def __init__(self):
-        self._data: Dict[K, V] = {}
+    def __init__(self) -> None:
+        self._data: dict[K, V] = {}
 
     def set(self, key: K, value: V) -> None:
         self._data[key] = value
@@ -242,6 +804,7 @@ class Cache(Generic[K, V]):
 
     def has(self, key: K) -> bool:
         return key in self._data
+
 
 # 使用
 cache = Cache[str, int]()
@@ -275,7 +838,66 @@ cache.set("score", 100);
 console.log(cache.get("score")); // 100
 ```
 
-**为什么这么写**：`Dict[K, V]` 对应 `Map<K, V>`，键值都保留为泛型参数，同一份实现才能服务不同 `Cache` 实例。`Optional[V]` 在 TypeScript 里写成 `V | undefined`，因为 `Map.get` 找不到键时返回 `undefined` 而不是 `None`；判断存在性要用 `Map.has`，`in` 是检查对象属性的运算符，不能用在 `Map` 上。
+**为什么这么写**：`dict[K, V]` 对应 `Map<K, V>`，键值都保留为泛型参数，同一份实现才能服务不同 `Cache` 实例。`Optional[V]` 在 TypeScript 里写成 `V | undefined`，因为 `Map.get` 找不到键时返回 `undefined` 而不是 `None`；判断存在性要用 `Map.has`，`in` 是检查对象属性的运算符，不能用在 `Map` 上。
+
+</details>
+
+### 练习 2：带谓词的泛型函数
+
+将以下 Python 代码转换为 TypeScript：
+
+```python
+from collections.abc import Callable, Sequence
+from typing import TypeVar
+
+T = TypeVar("T")
+
+
+def find_first(
+    items: Sequence[T],
+    predicate: Callable[[T], bool],
+    default: T | None = None,
+) -> T | None:
+    for item in items:
+        if predicate(item):
+            return item
+    return default
+
+
+scores = [58, 73, 91, 66]
+print(find_first(scores, lambda s: s >= 90))  # 91
+print(find_first(scores, lambda s: s < 60, default=0))  # 58
+print(find_first(scores, lambda s: s > 999))  # None
+```
+
+<details>
+<summary>答案</summary>
+
+```typescript
+function findFirst<T>(
+  items: readonly T[],
+  predicate: (item: T) => boolean,
+  defaultValue?: T
+): T | undefined {
+  for (const item of items) {
+    if (predicate(item)) return item;
+  }
+  return defaultValue;
+}
+
+const scores = [58, 73, 91, 66];
+console.log(findFirst(scores, (score) => score >= 90)); // 91
+console.log(findFirst(scores, (score) => score < 60, 0)); // 58
+console.log(findFirst(scores, (score) => score > 999)); // undefined
+```
+
+**为什么这么写**：
+
+- `Callable[[T], bool]` 对应 `(item: T) => boolean`。谓词的参数类型跟着 `T` 走，所以 `scores` 是 `number[]` 时，箭头函数的 `score` 自动推断为 `number`。
+- `Sequence[T]` 对应 `readonly T[]`：函数只读取、不修改，只读数组还能同时接收数组与元组。
+- `default: T | None = None` 对应可选参数 `defaultValue?: T`，返回类型是 `T | undefined`。
+
+实际开发中可以直接用内置的 `scores.find((score) => score >= 90)`，它的签名正是这道题的手写版本。
 
 </details>
 
@@ -294,20 +916,108 @@ console.log(cache.get("score")); // 100
 
 ## 自测清单
 
-- 能写出泛型函数与泛型类，并说明 `T` 如何由实参推断
-- 能用 `extends` 给类型参数加约束，并解释未约束的 `T` 为什么不能访问属性
-- 能区分泛型约束与运行时类型检查，说明编译后 `T` 去了哪里
-- 能写条件类型并用 `infer` 提取 `Promise` 的返回值类型
-- 能对比 Python `TypeVar`/`Generic` 与 TypeScript 泛型，指出「编译期擦除」的含义
-- 能判断什么时候不该用泛型（只处理一种类型时属于多余抽象）
+- 能说明类型参数与值参数的区别，以及编译之后 `T` 去了哪里
+- 能写出泛型函数、泛型类与泛型接口，并指出 `T` 在哪一刻被推断或指定
+- 能用 `extends` 写结构化约束，并用 `K extends keyof T` 配合 `T[K]` 取到精确的属性类型
+- 能判断一段签名是否真的需要泛型：类型参数是否把信息从输入带向了输出
+- 能解释显式类型参数是调用方的断言，以及 `first<string>([])` 的越界为什么不会被发现
+- 能说明数组协变的由来，以及 `readonly T[]` 与函数属性语法各自解决了什么问题
+- 能对比 Python 的 `TypeVar`、`bound`、`covariant` 与 TypeScript 的对应写法及差异
 
 ## 面试追问
 
-1. **什么时候应该使用泛型？**
-   - 答：当函数或类需要处理多种类型，但又要保持类型安全时。
+### 问题 1：什么时候应该使用泛型？
 
-2. **`extends` 和 `implements` 在泛型中的区别？**
-   - 答：`extends` 用于约束泛型参数必须满足某些条件，`implements` 用于类实现接口。
+判断标准只有一条：**同一个实现要服务多种类型，并且实参的类型需要在返回值里继续使用**。
+
+```typescript
+// 返回类型跟着实参走：用泛型
+function unique<T>(items: readonly T[]): T[] {
+  return [...new Set(items)];
+}
+
+const ids = unique([1, 2, 2, 3]); // number[]
+const tags = unique(["a", "b", "a"]); // string[]
+
+// 只处理一种类型，或者返回值用不到实参的类型：不需要泛型
+function sum(numbers: number[]): number {
+  return numbers.reduce((total, n) => total + n, 0);
+}
+```
+
+反例是把泛型当装饰：类型参数只出现一次，去掉它换成联合类型后签名没有任何损失。多写一个类型参数不会让代码更「通用」，只会让读的人多想一层。
+
+### 问题 2：类型参数上的 `extends` 是继承吗？
+
+不是。`T extends HasLength` 读作「`T` 可以赋值给 `HasLength`」，检查的是结构，不要求继承关系：
+
+```typescript
+interface HasLength {
+  length: number;
+}
+
+// string、数组、对象字面量都没有继承 HasLength，但都满足约束
+function describe<T extends HasLength>(value: T): string {
+  return `length is ${value.length}`;
+}
+
+describe("hello");
+describe([1, 2, 3]);
+describe({ length: 10 });
+```
+
+Python 的对应关系需要拆开说：`TypeVar("N", bound=Named)` 与 `extends` 语义相同（都是「子类型」关系，且都按结构判定）；`TypeVar("T", int, str)` 是另一种东西——取值受限，并且结果会被抹平到列举的类型。
+
+### 问题 3：什么是类型擦除？对写代码有什么影响？
+
+类型参数只在编译期存在，编译产物里完全没有它：
+
+```typescript
+function pair<T>(first: T, second: T): [T, T] {
+  return [first, second];
+}
+```
+
+编译之后：
+
+```javascript
+function pair(first, second) {
+  return [first, second];
+}
+```
+
+由此带来三条限制：
+
+1. 不能对 `T` 做运行时判断（`value instanceof T`）、也不能实例化它（`new T()`）。需要运行时信息时，把构造函数当作普通参数传进来。
+2. 运行时不存在按类型参数的重载：`parse<User>(text)` 与 `parse<Order>(text)` 调用的是同一个函数。
+3. 显式写出的类型参数不会被核对。`first<string>([])` 的类型是 `string`，运行时却是 `undefined`。
+
+Python 的 `TypeVar` 同样被擦除，`list[int]` 在运行时只是一个别名对象，解释器不会据此做任何检查。
+
+### 问题 4：`Array<Dog>` 能赋给 `Array<Animal>` 吗？为什么？
+
+可以，而且这正是 TypeScript 有意保留的不安全点。
+
+- `Array<T>` 的 `push` 等成员用方法语法声明，方法参数在比较对象类型时按双变处理，所以 `Dog[]` 赋给 `Animal[]` 不会被拦下。
+- 代价是往 `Animal[]` 里 `push(new Animal())` 之后，原来那个 `Dog[]` 就混入了非 `Dog` 的元素，运行时调用 `bark()` 才崩溃。
+- Python 走了相反的路线：`list[T]` 不变，`animals: list[Animal] = dogs` 直接报错；只读场景改用协变的 `Sequence[T]`。
+
+TypeScript 里对应的解决办法是 `readonly Dog[]` 赋给 `readonly Animal[]`：没有 `push`，方向也就无所谓了。需要严格检查函数参数时，用函数属性语法代替方法简写。
+
+### 问题 5：`infer` 是做什么的？
+
+`infer` 只能出现在条件类型的 `extends` 右侧，作用是把「匹配到的那部分类型」捕获成一个新的类型变量：
+
+```typescript
+type ElementOf<T> = T extends ReadonlyArray<infer E> ? E : never;
+
+const first: ElementOf<string[]> = "a"; // E 被捕获为 string
+const second: ElementOf<[number, boolean]> = true; // E 被捕获为 number | boolean
+// @ts-expect-error 没匹配上时结果是 never，什么都放不进去
+const third: ElementOf<string> = "a";
+```
+
+可以把 `extends` 右侧理解成一个「类型的模式」：字面部分要求吻合，`infer E` 标出想要取出的位置。内置的 `ReturnType<T>` 是同一个思路：把函数类型写进 `extends` 右侧，用 `infer` 捕获返回值的位置。更多用法见[类型编程](../type-programming/)。
 
 ---
 

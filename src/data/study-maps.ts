@@ -125,6 +125,15 @@ export const studyMaps: Readonly<Record<string, StudyMap | undefined>> = {
     ],
     takeaway: "没有结果和查询失败要让调用方分得清。",
   },
+  "paths/migration/generators": {
+    focus: "一条报价从取值到耗尽",
+    branches: [
+      ["暂停", "调用生成器函数只创建对象，next() 才把执行推进到 yield。"],
+      ["结束", "done 表示是否结束，value 为 0 也可能是有效报价。"],
+      ["重读", "同一生成器耗尽后不会重放，需重新创建或提前缓存。"],
+    ],
+    takeaway: "消费一次与重复读取是不同需求，先确认上游能不能重放。",
+  },
   "paths/migration/enums": {
     focus: "让一组状态前后一致",
     branches: [
@@ -160,6 +169,15 @@ export const studyMaps: Readonly<Record<string, StudyMap | undefined>> = {
       ["分支", "谓词收窄成功分支；穷尽检查发现漏掉的情况。"],
     ],
     takeaway: "类型谓词是一份承诺，编译器不会替它核对每条判断。",
+  },
+  "paths/advanced/type-programming": {
+    focus: "从已有字段推导更新接口",
+    branches: [
+      ["取键", "keyof 得到字段名联合，T[K] 取出对应的值类型。"],
+      ["变换", "映射类型逐个处理键，条件类型按约束选择结果。"],
+      ["落地", "类型推导不会在运行时过滤字段，发请求前显式挑选。"],
+    ],
+    takeaway: "先用真实输入和反例验证推导结果，再检查发出的对象里究竟有哪些键。",
   },
   "paths/advanced/utility-types": {
     focus: "从完整模型裁出小接口",

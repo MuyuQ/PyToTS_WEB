@@ -4,7 +4,7 @@
 
 ## 在仓库根目录验证
 
-按 [package.json](../package.json) 选择 Node.js：`^22.22.3 || ^24.16.0 || >=26.3.0`。两条 Actions 流水线都指定 22.x，本地可选满足范围的相同大版本。完整检查会调用 Python 3.10+ 运行课程示例；默认命令在 Windows 是 `python`，其他平台是 `python3`，也可设置 `PYTHON` 为解释器路径。
+按 [package.json](../package.json) 选择 Node.js：`^22.22.3 || ^24.16.0 || >=26.3.0`。两条 Actions 流水线都指定 22.x，本地可选满足范围的相同大版本。完整检查会调用 Python 3.12+ 运行课程示例；默认命令在 Windows 是 `python`，其他平台是 `python3`，也可设置 `PYTHON` 为解释器路径。
 
 ```bash
 npm ci

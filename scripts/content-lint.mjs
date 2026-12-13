@@ -4,6 +4,7 @@
  * 2. 不允许根相对内部链接（子路径部署下会 404，必须使用相对链接）
  * 3. frontmatter 必填字段（与 src/content.config.ts 的 lesson/algorithm 约束对齐）
  * 4. CodeCompare 只用于短代码对（≤20 行、单行 ≤48 字符），超限改上下排列
+ * 5. 正文不允许出现工具输出的结尾标记（写文件时连 "(End of file …)" 一起抄进去，会原样渲染到页面上）
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -41,6 +42,10 @@ const ALGORITHM_SECTIONS = [
   "面试变体",
   "面试追问",
 ];
+
+/** 工具输出残留：整行只有一条括号说明（读文件/替换失败时工具附带的提示） */
+const TOOL_OUTPUT_FOOTER =
+  /^\s*\((?:(?:End of file|Output truncated|No content)[^()\n]*|The (?:file|string|path|tool) [^()\n]{1,80})\)\s*$/;
 
 /**
  * 按分类守护教学模板。只在真实内容路径上生效，合成路径（单测）不触发，
@@ -154,6 +159,9 @@ export function lintLines(rel, text) {
     }
     for (const match of line.matchAll(/<a\s+[^>]*href="(\/[^"]*)"/g)) {
       issues.push(`${loc} 根相对链接（请改为相对链接）: ${match[1]}`);
+    }
+    if (TOOL_OUTPUT_FOOTER.test(line)) {
+      issues.push(`${loc} 工具输出残留被写进正文（会原样渲染到页面上）: ${line.trim()}`);
     }
   });
 

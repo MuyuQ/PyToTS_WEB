@@ -2,13 +2,13 @@
 
 **Learn TypeScript through the Python you already know.** Compare two versions of the same code, see what the type checker catches, then try a familiar algorithm. Lessons and quizzes are in Simplified Chinese.
 
-[Open the course](https://muyuq.github.io/PyToTS_WEB/) · [Reference](https://muyuq.github.io/PyToTS_WEB/handbook/) · [简体中文](./README.md)
+[Open the course](https://muyuq.github.io/PyToTS_WEB/) · [25-minute fast track](https://muyuq.github.io/PyToTS_WEB/paths/fast-track/) · [Reference](https://muyuq.github.io/PyToTS_WEB/handbook/) · [简体中文](./README.md)
 
 [![The same call in Python and TypeScript: the function needs name, but the caller supplies only age.](./docs/screenshots/home.webp)](./docs/screenshots/home.webp)
 
 Python raises a `KeyError` when it reaches `user["name"]`. TypeScript flags the call before it runs: the object literal includes an unexpected `age` property.
 
-[Explore 22 lessons](https://muyuq.github.io/PyToTS_WEB/paths/) → [Try 36 algorithms](https://muyuq.github.io/PyToTS_WEB/algorithms/) → [Review 104 quiz questions](https://muyuq.github.io/PyToTS_WEB/practice/quiz/)
+[Explore 24 lessons](https://muyuq.github.io/PyToTS_WEB/paths/) → [Try 36 algorithms](https://muyuq.github.io/PyToTS_WEB/algorithms/) → [Review 163 questions in 23 quizzes](https://muyuq.github.io/PyToTS_WEB/practice/quiz/)
 
 ## Try one: Two Sum
 

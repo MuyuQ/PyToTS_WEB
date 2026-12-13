@@ -22,7 +22,8 @@
     "generate:og": "node scripts/generate-og.mjs",
     "check": "npm run lint && npm run lint:content && npm run format && npm run typecheck && npm run build && npm run test:coverage && npm run linkcheck",
     "lighthouse": "npx --yes @lhci/cli autorun --config=lighthouserc.json",
-    "lint:content": "node scripts/content-lint.mjs"
+    "lint:content": "node scripts/content-lint.mjs",
+    "lint:snippets": "node scripts/snippet-lint.mjs src/content/docs/paths"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.42.7",

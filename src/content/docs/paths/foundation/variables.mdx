@@ -5,187 +5,744 @@ level: foundation
 topic: variables
 difficulty: easy
 prerequisites: []
-python_tags: ["variables", "int", "float", "str", "bool"]
-ts_tags: ["variables", "number", "string", "boolean", "const", "let"]
-description: 从 Python 的基础数据类型过渡到 TypeScript
+python_tags: ["variables", "int", "float", "str", "bool", "None"]
+ts_tags: ["variables", "number", "string", "boolean", "const", "let", "undefined", "bigint"]
+description: 从 Python 的基础数据类型过渡到 TypeScript，重点讲清数值精度、隐式转换、真值判断这些「看起来一样、行为不同」的地方
 sidebar:
   order: 1
 ---
 
-## 一个编号，为什么算出了两个结果
+import CodeCompare from "../../../../components/CodeCompare.astro";
 
-订单号是 `"0007"`，到账金额是 `9900` 分。两者看起来都由数字组成，但订单号要逐字比对，金额要参与运算。把编号转为数字，会和 `"7"` 混成同一个值；把金额留成字符串，在 JS 中执行 `"9900" + 1` 会得到 `"99001"`。先决定一个值需要哪些操作，再决定用哪个类型。
+## 场景与问题
+
+把一行 Python 代码原样翻译成 TypeScript，结果可能和预期不同：
+
+```typescript
+console.log("5" + 3); // 53
+console.log(0.1 + 0.2); // 0.30000000000000004
+console.log(2 ** 53 + 1 === 2 ** 53); // true
+```
+
+三行代码对应 Python 里的三种情况：
+
+```python expect-throw
+print(0.1 + 0.2)  # 0.30000000000000004：两边一样
+print(2**53 + 1 == 2**53)  # False：Python 的整数没有上限
+print("5" + 3)  # TypeError: can only concatenate str (not "int") to str
+```
+
+- 第一行：Python 直接报错，TypeScript 悄悄把数字接在字符串后面。
+- 第二行：两边结果相同，都受浮点数精度的限制。
+- 第三行：Python 的整数是任意精度的，JavaScript 的 `number` 超过一定范围就会丢失精度。
+
+变量与数据类型是两门语言最基础、也最容易「想当然」的部分。这一课先把对应关系过一遍，再把行为不一致的地方逐个讲清楚。
+
+:::note[示例里的 `@ts-expect-error`]
+故意写错的行上方会有 `// @ts-expect-error`。它告诉编译器「下一行是有意写错的」，示例因此可以原样粘贴；而一旦那一行不再报错，这条注释自己反而会报错——示例不会悄悄过期。
+:::
+
+## 核心概念：类型对照
+
+Python 的类型属于值，变量的类型随值变化；TypeScript 的类型在编译期就确定下来，由声明或推断决定。
+
+| Python           | TypeScript          | 说明                         |
+| ---------------- | ------------------- | ---------------------------- |
+| `int`、`float`   | `number`            | 整数与小数是同一种类型       |
+| 任意精度的 `int` | `bigint`            | 超出安全范围的大整数         |
+| `str`            | `string`            | 都不可变                     |
+| `bool`           | `boolean`           | `True` / `False` 变成小写    |
+| `None`           | `null`、`undefined` | TypeScript 有两个空值        |
+| 无               | `symbol`            | 用来生成唯一的键             |
+| 无               | `unknown`           | 类型不确定的值，使用前先检查 |
+
+前四行是日常最常用的。后面讲到每一行时，都会给出 Python 里的写法与结果。
 
 ## Python 回顾
 
-Python 中变量类型是动态的，想改就改：
+### 1. 变量是名字，类型跟着值走
 
 ```python
-name = "Alice"           # str
-age = 25                 # int
-height = 1.75            # float
-is_student = True        # bool
+name = "Alice"  # str
+age = 25  # int
+height = 1.75  # float
+is_student = True  # bool
 
-# 可以改变类型（虽然不建议）
-age = "25 years old"     # 合法，但埋下隐患
+age = "25 years old"  # 运行时合法；mypy 报错——它根据第一次赋值把 age 推断成了 int
+print(type(age).__name__)  # str
 ```
 
-这种自由很爽，但团队协作时容易出问题。你定义 `age` 是数字，同事改成字符串，代码在某个角落悄悄崩溃。
+类型是运行时才检查的。同一个名字先绑定整数、再绑定字符串，解释器不会有任何意见；类型注解写了也不会强制。上面注释里提到 mypy 会报错，是因为它和 TypeScript 一样，会根据第一次赋值推断类型——区别在于不运行 mypy，这个推断结果就没人看。
+
+### 2. 数字、字符串与布尔值的关键行为
+
+```python
+print(7 // 2, -7 // 2)  # 3 -4：整除向负无穷方向取整
+print(-7 % 3, 7 % -3)  # 2 -2：取余的结果与除数同号
+print(round(2.5), round(3.5), round(-2.5))  # 2 4 -2：恰好一半时取偶数
+print(2**53 + 1 == 2**53, 2**100)  # False 1267650600228229401496703205376
+print(len("😀"), 4 / 2)  # 1 2.0：除法的结果总是 float
+```
+
+这几行是后面所有差异的参照，记住它们的输出，对照 TypeScript 时会轻松很多。
 
 ## TypeScript 等价写法
 
-TypeScript 有两种写法：显式声明或类型推断。
+### 1. 声明：const 与 let
 
-```typescript
-// 显式声明（告诉 TypeScript 类型）
-let displayName: string = "Alice";
-let age: number = 25;
-let height: number = 1.75;
-let isStudent: boolean = true;
-
-// 类型推断（让 TypeScript 自己猜，更常用）
-let displayName2 = "Alice"; // TypeScript 推断为 string
-let age2 = 25; // 推断为 number
-
-// const 用于常量
-const PI = 3.14159;
-const GREETING = "Hello";
-```
-
-> **经验法则**：默认用 `const`，确定需要重新赋值时才用 `let`。这能防止意外修改变量。
-
-## 差异与常见陷阱
-
-### 1. 变量声明关键字
-
-| Python   | TypeScript | 说明               |
-| -------- | ---------- | ------------------ |
-| 直接赋值 | `let`      | 可变变量           |
-| 无对应   | `const`    | 不能重新赋值的绑定 |
+TypeScript 的变量必须用关键字声明。不需要重新赋值的用 `const`，需要的用 `let`：
 
 ```typescript
 let count = 0;
-count = 1; // ✅ 合法
+count = 1; // 需要重新赋值，所以用 let
 
-const MAX_SIZE = 100;
-MAX_SIZE = 200; // ❌ 报错：const 不能重新赋值
+const maxRetries = 3;
+// @ts-expect-error const 声明的变量不能重新赋值
+maxRetries = 5;
+
+console.log(count, maxRetries); // 1 3
 ```
 
-### 2. 数字类型统一
+默认写 `const`，编译器报「不能重新赋值」时再改成 `let`。这样读代码的人一眼就知道哪些变量会变。
 
-Python 区分 `int` 和 `float`。日常的整数和小数在 TypeScript 里通常都写成 `number`：
+命名习惯也不同：
+
+| 对象           | Python                      | TypeScript                                |
+| -------------- | --------------------------- | ----------------------------------------- |
+| 变量、函数     | `max_retries`、`get_user()` | `maxRetries`、`getUser()`                 |
+| 类、接口、类型 | `HttpClient`、`UserProfile` | 相同，都用大驼峰                          |
+| 常量           | `MAX_SIZE = 100`（约定）    | `const maxSize = 100`（`const` 是关键字） |
+| 私有成员       | `_cache`（下划线是约定）    | `private cache` 或 `#cache`               |
+| 布尔值         | `is_active`                 | `isActive`                                |
+
+Python 里靠命名约定表达的事情（全大写的常量、下划线开头的私有成员），TypeScript 多数可以用关键字交给编译器检查。
+
+### 2. 类型注解什么时候写
+
+多数情况下编译器能从初始值推断出类型，不必手写注解。需要写的只有三种场合：
 
 ```typescript
-let x: number = 5; // 整数
-let y: number = 5.0; // 浮点数
-// 都是 number 类型，没有区别
+// 能推断时不写注解
+const name = "Alice"; // string
+let age = 25; // number
+
+// 场合一：先声明、以后才赋值
+let total: number;
+
+// 场合二：空容器，没有可推断的依据
+const ids: string[] = [];
+
+// 场合三：初始值只是可能的取值之一
+let id: string | number = 1;
+
+total = 0;
+ids.push("a-1");
+id = "a-1";
+
+console.log(name, age, total, ids, id); // Alice 25 0 [ 'a-1' ] a-1
 ```
 
-:::note[订单号为什么不能直接转成 number？]
-Python 的 `int` 可以表示任意精度的整数；JavaScript 的 `number` 只能保证在 `-(2 ** 53 - 1)` 到 `2 ** 53 - 1` 内精确区分所有整数。比如文本编号 `"9007199254740993"` 转成 `number` 后，会和 `9007199254740992` 撞在一起。
+声明之后没有赋值就读取，编译器同样会拦下：
 
-不参与计算的编号从接口开始就用字符串传输，顺便保留前导零。需要精确整数运算时，可用 `BigInt("9007199254740993")`。先转成 `number` 再转 `bigint`，已经丢掉的位不会回来；写入普通 JSON 前需要约定字符串等表示方式。
+```typescript
+let cached: string[];
+
+// @ts-expect-error 声明了但还没有赋值
+console.log(cached);
+```
+
+### 3. 数字：number 与 bigint
+
+整数和小数都是 `number`，`5` 与 `5.0` 是同一个值：
+
+```typescript
+const a = 5;
+const b = 5.0;
+
+console.log(a === b, 7 / 2, 4 / 2); // true 3.5 2
+```
+
+Python 的 `4 / 2` 得到 `2.0`，类型是 `float`；TypeScript 没有单独的整数类型，`4 / 2` 就是 `2`。
+
+超出安全范围的大整数用 `bigint`，写法是在数字后面加 `n`：
+
+```typescript
+const huge = BigInt("123456789012345678901234567890");
+console.log(huge * 2n); // 246913578024691357802469135780n
+
+// @ts-expect-error bigint 不能与 number 直接运算，要先统一类型
+console.log(1n + 1);
+
+console.log(Number(10n ** 20n)); // 100000000000000000000
+```
+
+什么时候必须用 `bigint`，见下文陷阱第 3 条。
+
+### 4. 字符串
+
+单引号、双引号都可以；反引号是模板字面量，对应 Python 的 f-string，还能直接换行：
+
+```typescript
+const name = "Alice";
+const greeting = `Hello, ${name}!`;
+const width = 960;
+const label = `宽度：${width}px，两倍是 ${width * 2}px`;
+const multi = `第一行
+第二行`;
+
+console.log(greeting, name.length, name.toUpperCase()); // Hello, Alice! 5 ALICE
+console.log(label); // 宽度：960px，两倍是 1920px
+console.log(multi);
+```
+
+```text
+第一行
+第二行
+```
+
+字符串不可变。Python 里 `text[0] = "x"` 抛 `TypeError`，TypeScript 里则直接编译报错：
+
+```typescript
+const text = "abc";
+// @ts-expect-error 字符串不可变，不能按下标修改
+text[0] = "x";
+
+console.log(text); // abc
+```
+
+### 5. 布尔值
+
+`True` / `False` 变成小写的 `true` / `false`，运算符从 `and`、`or`、`not` 变成 `&&`、`||`、`!`：
+
+```typescript
+const active = true;
+const pending = false;
+
+console.log(active && !pending, typeof active); // true boolean
+```
+
+哪些值算「真」、哪些算「假」，两门语言的规则差别很大，单独放在下文陷阱第 6 条。
+
+### 6. 两个空值：null 与 undefined
+
+Python 只有一个 `None`，TypeScript 有两个：
+
+- `undefined`：系统给出的「没有值」——没赋值的变量、不存在的属性、没有返回语句的函数。
+- `null`：代码里显式写出的「这里故意留空」。
+
+```typescript
+const user: { name: string; nickname?: string } = { name: "Ada" };
+const scores = [90, 85];
+let pending: string | undefined;
+
+console.log(user.nickname, scores[5], pending, null); // undefined undefined undefined null
+console.log(null == undefined, null === undefined); // true false
+```
+
+日常开发里用 `undefined` 就够了；`null` 多出现在与后端接口、浏览器 API 交互的地方。判断空值一律用 `=== undefined` 或 `=== null`。
+
+### 7. 显式类型转换
+
+Python 靠 `int()`、`float()`、`str()`、`bool()`，TypeScript 靠 `Number()`、`parseInt()`、`String()`、`Boolean()`：
+
+| Python          | TypeScript                | 说明                            |
+| --------------- | ------------------------- | ------------------------------- |
+| `int("42")`     | `Number("42")`            | 失败时的行为不同，见陷阱第 2 条 |
+| `float("3.5")`  | `Number("3.5")`           | 同一个函数                      |
+| `int(3.9)`      | `Math.trunc(3.9)`         | 向零取整                        |
+| `int("42", 16)` | `parseInt("42", 16)`      | 第二个参数是进制                |
+| `str(42)`       | `String(42)` 或模板字面量 | 也可以写 `(42).toString()`      |
+| `bool(x)`       | `Boolean(x)`              | 规则不同，见陷阱第 6 条         |
+
+```typescript
+console.log(Number("42"), Number("3.5"), Number(" 42 ")); // 42 3.5 42
+console.log(parseInt("42px", 10), parseInt("3.9", 10)); // 42 3
+console.log(parseInt("ff", 16), Math.trunc(3.9), Math.trunc(-3.9)); // 255 3 -3
+console.log(String(42), `${42}`, (3.5).toString()); // 42 42 3.5
+```
+
+`parseInt` 务必带上进制参数 `10`：省略时 `"0x1F"` 会被当成十六进制，得到 31。
+
+### 8. typeof：运行时查看类型
+
+Python 用 `type(x)`，JavaScript 用 `typeof x`，返回的是类型名字符串：
+
+```typescript
+console.log(typeof 123, typeof "abc", typeof true, typeof undefined);
+// number string boolean undefined
+console.log(typeof 1n, typeof null); // bigint object
+```
+
+`typeof null` 得到 `"object"` 是 JavaScript 早期的遗留问题。数组也是 `"object"`，判断数组要用 `Array.isArray`：
+
+```typescript
+const values: unknown[] = ["abc", 123, true];
+
+console.log(typeof values, Array.isArray(values)); // object true
+```
+
+`typeof` 更重要的用途是配合类型收窄，详见[类型守卫](../../advanced/type-guards/)。
+
+## 差异与常见陷阱
+
+### 1. 隐式转换：加号与减号的行为不一致
+
+Python 遇到类型不匹配会直接报错，JavaScript 会先尝试转换。加号遇到字符串是拼接，其他算术运算符则把两边都转成数字：
+
+```typescript
+console.log("5" + 3, 1 + "2"); // 53 12
+
+// @ts-expect-error 减号、乘号会先把两边转成数字；TypeScript 直接拦下这种写法
+console.log("5" - 3, "5" * "2");
+```
+
+```text
+53 12
+2 10
+```
+
+TypeScript 能拦下减号与乘号，却放行了加号——字符串拼接是合法操作。所以 `"5" + 3` 是这一类问题里最需要人工留意的。
+
+Python 的 `*` 用于字符串时是重复，含义完全不同：
+
+```python
+print("5" * 2)  # 55：重复两次
+```
+
+比较运算也有同样的陷阱。`==` 会先做类型转换，`===` 不会：
+
+```typescript
+// @ts-expect-error == 先转换再比较；TypeScript 提示这两个类型没有重叠
+console.log(0 == "", "5" == 5);
+
+console.log(null == undefined, null === undefined); // true false
+```
+
+```text
+true true
+true false
+```
+
+规则很简单：一律用 `===` 与 `!==`。
+
+### 2. 转换失败不报错，而是得到 NaN
+
+Python 的 `int("abc")` 抛出 `ValueError`，JavaScript 的 `Number("abc")` 返回一个特殊的值 `NaN`（Not a Number），程序继续往下跑：
+
+```typescript
+const parsed = Number("abc");
+console.log(parsed, Number.isNaN(parsed)); // NaN true
+
+// @ts-expect-error NaN 不等于任何值，包括它自己；TypeScript 直接指出这个比较永远是 false
+console.log(parsed === NaN);
+```
+
+```text
+NaN true
+false
+```
+
+Python 的对应写法是捕获异常，或者用 `math.isnan`：
+
+```python
+import math
+
+print(math.isnan(float("nan")))  # True
+
+value: int | None
+try:
+    value = int("abc")
+except ValueError:
+    value = None
+print(value)  # None
+```
+
+另外两个相关的坑：
+
+- `Number("")` 得到 `0`，不是 `NaN`；`Number(undefined)` 才是 `NaN`。
+- `parseInt("42px")` 得到 `42`：它从左往右解析，遇到第一个非法字符就停下。Python 的 `int("42px")` 抛 `ValueError`。
+
+把字符串转成数字之后，先确认结果再使用：
+
+```typescript
+function toInt(text: string): number | undefined {
+  const value = Number(text);
+  if (text.trim() === "" || !Number.isInteger(value)) {
+    return undefined;
+  }
+  return value;
+}
+
+console.log(toInt("42"), toInt("42px"), toInt("3.5"), toInt("")); // 42 undefined undefined undefined
+```
+
+### 3. 整数超过安全范围会丢失精度
+
+`number` 是 64 位浮点数，只能精确表示 `-2^53 + 1` 到 `2^53 - 1` 之间的整数：
+
+```typescript
+console.log(Number.MAX_SAFE_INTEGER, 2 ** 53 + 1 === 2 ** 53); // 9007199254740991 true
+console.log(9007199254740993, Number.isSafeInteger(2 ** 53)); // 9007199254740992 false
+```
+
+超过范围后相邻的整数会「粘」在一起，而且没有任何报错。后端返回的订单号、时间戳一旦超过这个范围，就会在 JavaScript 里悄悄变掉。这种情况用 `bigint`：
+
+```typescript
+const exact = BigInt(2 ** 53) + 1n;
+console.log(exact); // 9007199254740993n
+```
+
+:::tip[浮点数精度两边一样]
+`0.1 + 0.2 === 0.3` 在 Python 里同样是 `False`——两门语言用的是同一种 64 位浮点数。需要比较小数时，用误差范围判断，或者换算成整数（以「分」为单位记账）再计算：
+
+```typescript
+const total = 0.1 + 0.2;
+console.log(total === 0.3, Math.abs(total - 0.3) < Number.EPSILON); // false true
+console.log(total.toFixed(2), Number(total.toFixed(2))); // 0.30 0.3
+```
+
 :::
 
-### 3. 类型不能随意改变
+### 4. 整除、取余、四舍五入的规则不同
 
-这是最大的变化：
+```typescript
+console.log(7 / 2, -7 / 2); // 3.5 -3.5：除法不会自动取整
+console.log(Math.trunc(-7 / 2), Math.floor(-7 / 2)); // -3 -4
+console.log(-7 % 3, 7 % -3); // -1 1：结果的符号跟着被除数
+console.log(((-7 % 3) + 3) % 3); // 2：想要 Python 的结果，要补一次取余
+console.log(Math.round(2.5), Math.round(3.5), Math.round(-2.5)); // 3 4 -2
+```
+
+| Python        | 结果 | TypeScript           | 结果                     |
+| ------------- | ---- | -------------------- | ------------------------ |
+| `7 // 2`      | 3    | `Math.floor(7 / 2)`  | 3                        |
+| `-7 // 2`     | -4   | `Math.floor(-7 / 2)` | -4（`Math.trunc` 得 -3） |
+| `-7 % 3`      | 2    | `-7 % 3`             | -1                       |
+| `7 % -3`      | -2   | `7 % -3`             | 1                        |
+| `round(2.5)`  | 2    | `Math.round(2.5)`    | 3                        |
+| `round(3.5)`  | 4    | `Math.round(3.5)`    | 4                        |
+| `round(-2.5)` | -2   | `Math.round(-2.5)`   | -2                       |
+
+Python 的整除与取余都向负无穷方向取整，四舍五入在恰好一半时取偶数；JavaScript 的取余符号跟着被除数，`Math.round` 在恰好一半时向正无穷方向取整。翻译算法题的代码时，这三处最容易出错。
+
+### 5. 字符串长度按 UTF-16 计
+
+Python 的 `len("😀")` 是 1，TypeScript 的 `"😀".length` 是 2——JavaScript 的字符串按 16 位编码单元计数，一个表情占两个单元：
+
+```typescript
+const emoji = "😀";
+
+console.log(emoji.length, [...emoji].length); // 2 1
+console.log("中文".length, "é".length); // 2 1
+```
+
+中文、英文不受影响。处理可能包含表情符号的文本时，用 `[...text]` 或 `Array.from(text)` 按字符拆分。
+
+### 6. 空数组、空对象、"0" 都是真值
+
+Python 把空容器当假值，JavaScript 不会：
+
+<CodeCompare
+  py={`print(bool([]), bool("0"))  # False True`}
+  ts={`const empty: number[] = [];
+console.log(Boolean(empty), Boolean("0"));`}
+  caption="同样是空数组与字符串 0：Python 输出 False True，TypeScript 输出 true true——空容器的真假正好相反"
+/>
+
+```typescript
+const text = "0";
+const emptyText = "";
+const items: number[] = [];
+const profile: { name?: string } = {};
+const missing = NaN;
+
+console.log(Boolean(text), Boolean(emptyText)); // true false
+console.log(Boolean(items), Boolean(profile)); // true true
+console.log(Boolean(missing), 0 || "fallback"); // false fallback
+```
+
+| 值         | Python | JavaScript                 |
+| ---------- | ------ | -------------------------- |
+| `False`    | 假     | 假（`false`）              |
+| `None`     | 假     | `null` 与 `undefined` 为假 |
+| `0`、`0.0` | 假     | 假（`0`）                  |
+| `""`       | 假     | 假                         |
+| `"0"`      | 真     | 真                         |
+| `[]`、`{}` | 假     | **真**                     |
+| `NaN`      | 真     | **假**                     |
+
+判断「有没有元素」要写 `items.length > 0`，判断数字是否为 0 要写 `count === 0`，不要直接把值放进 `if`。
+
+### 7. const 不是「不可变」
+
+`const` 限制的是「不能让变量指向别的值」，对象本身的内容仍然可以修改：
+
+```typescript
+const nums = [1];
+nums.push(2); // 可以：改的是数组的内容
+// @ts-expect-error 不可以：让 nums 指向另一个数组
+nums = [];
+
+const profile = { name: "Ada" };
+profile.name = "Grace"; // 可以
+
+console.log(nums, profile); // [ 1, 2 ] { name: 'Grace' }
+```
+
+Python 没有对应的机制，全大写的命名（`MAX_SIZE`）只是约定。TypeScript 把这个约定变成了编译器能检查的规则。
+
+### 8. 块级作用域与暂时性死区
+
+Python 的变量作用域以函数为界，`let` 与 `const` 以花括号为界：
+
+```typescript
+const readings = [1, 2, 3];
+let total = 0;
+
+for (const reading of readings) {
+  total += reading;
+}
+
+console.log(total);
+// @ts-expect-error reading 只在循环体内存在
+console.log(reading);
+```
+
+执行到声明那一行之前，变量不能使用，这段时间叫**暂时性死区**。编译器能识别大部分情况；经过函数绕一圈的，要到运行时才报错：
+
+```typescript expect-throw
+function read(): number {
+  return later;
+}
+
+console.log(read()); // ReferenceError: Cannot access 'later' before initialization
+
+let later = 1;
+```
+
+Python 在赋值前读取局部变量会得到 `UnboundLocalError`，道理相近。同一作用域里也不能重复声明：
+
+```typescript expect-error
+const max = 10;
+let max = 20; // 同一作用域里不能重复声明
+```
+
+### 9. 类型不能随意改变
+
+这是与 Python 最大的区别。变量声明之后，类型就固定了：
 
 ```typescript
 let value = "hello";
-value = 123; // ❌ 报错：不能把 string 改成 number
+// @ts-expect-error value 的类型是 string，不能赋给 number
+value = 123;
 
-// 需要多种类型时使用联合类型
-let flexible: string | number = "hello";
-flexible = 123; // ✅ 合法
+let id: string | number = 1; // 确实需要多种类型时，用联合类型显式说明
+id = "a-1";
+
+console.log(id); // a-1
 ```
 
-**类比**：Python 变量像便利贴，想贴什么贴什么。TypeScript 变量像带标签的盒子，贴了"书"的标签就不能装衣服。
+联合类型的值在使用前需要先收窄，详见[类型系统对比](../../migration/types/)与[类型守卫](../../advanced/type-guards/)。
 
-## 修改变量，还是修改对象
+## 优势对比
 
-`const items: number[] = []` 不允许给 `items` 重新赋值，但仍允许 `items.push(1)`。Python 的大写常量名是约定；TypeScript 的 `const` 管的是绑定而不是对象内部。
+| 关注点       | Python                   | TypeScript                              |
+| ------------ | ------------------------ | --------------------------------------- |
+| 声明         | 直接赋值，名字可反复绑定 | `const` / `let`，同一作用域不能重复声明 |
+| 整数与小数   | `int`、`float` 两种类型  | 统一为 `number`                         |
+| 整数范围     | 任意精度                 | 安全范围到 2^53 - 1，超出用 `bigint`    |
+| 类型不匹配   | 运行时抛 `TypeError`     | 多数在编译期拦下，字符串拼接除外        |
+| 转换失败     | 抛 `ValueError`          | 得到 `NaN`，不抛错                      |
+| 空值         | `None`                   | `null` 与 `undefined`                   |
+| 空容器       | 假值                     | 真值                                    |
+| 类型何时确定 | 运行时                   | 编译期确定，编译后擦除                  |
 
 ## 试试看
 
-### 预测输出
+### 预测输出：加号的两个方向
 
-下面代码会输出什么？先想想，再看答案。
+下面代码会输出什么？先猜，再看答案。
 
 ```typescript
-let score = 95;
-score = 95.5;
-console.log(score);
+console.log("5" + 3, 3 + "5");
 ```
 
 <details>
 <summary>点击查看答案</summary>
 
-输出：`95.5`
+输出：`53 35`。
 
-TypeScript 的 `number` 类型同时包含整数和浮点数，所以 `95` 改成 `95.5` 完全合法。这和 Python 不同，Python 会区分 `int` 和 `float`。
+加号只要有一边是字符串，就把另一边转成字符串再拼接。左边是字符串得到 `"53"`，右边是字符串得到 `"35"`。Python 里两种写法都抛 `TypeError`。
 
 </details>
 
-### 找错误
+### 预测输出：NaN 与自己比较
 
-下面代码有一个错误，能找到吗？
+下面代码会输出什么？
 
 ```typescript
-const username = "admin";
-const role = "user";
-username = "guest"; // 想要切换用户
-console.log(username);
+const left = Number("abc");
+const right = Number("abc");
+
+console.log(left === right, Number.isNaN(left));
 ```
 
 <details>
 <summary>点击查看答案</summary>
 
-错误在第 3 行：`username` 用 `const` 声明，不能重新赋值。
+输出：`false true`。
 
-修复方法：
+`left` 与 `right` 都是 `NaN`，而 `NaN` 不等于任何值——包括它自己。判断一个值是不是 `NaN`，只能用 `Number.isNaN`。
 
-- 如果确实需要切换用户，改用 `let`
-- 如果用户名不应该变，删除这行重新赋值
-
-```typescript
-// 方案 1：改用 let
-let username = "admin";
-username = "guest"; // ✅ 现在合法了
-
-// 方案 2：保持 const，用新变量
-const initialUsername = "admin";
-const currentUsername = "guest"; // ✅ 用新变量存储
-```
+**Python 里会怎样、为什么会想错**：Python 的写法是 `float("abc")` 直接抛异常，根本走不到比较这一步。照搬这个直觉，会以为转换失败的地方一定会有报错，而 JavaScript 只是给一个 `NaN` 让程序继续跑。
 
 </details>
 
-## 哪些错误能提前看到
+### 预测输出：四舍五入
 
-启用 mypy 的 Python 项目也可以在运行前发现类型错误。比较两段程序时先看注解是否足够精确，再看检查器检查了哪些文件。外部输入仍然要验证。
+下面代码会输出什么？按 Python 的 `round` 先猜，再看答案。
+
+```typescript
+console.log(Math.round(2.5), Math.round(0.5), Math.round(-2.5));
+```
+
+<details>
+<summary>点击查看答案</summary>
+
+输出：`3 1 -2`。
+
+`Math.round` 在恰好一半时向正无穷方向取整：`2.5` 到 `3`，`0.5` 到 `1`，`-2.5` 到 `-2`。Python 的 `round` 在恰好一半时取偶数：`round(2.5)` 是 `2`，`round(0.5)` 是 `0`，`round(-2.5)` 是 `-2`。前两个结果不同，最后一个相同。
+
+</details>
+
+### 找错误：三处
+
+下面代码有**三处**类型错误，能都找出来吗？
+
+```typescript expect-error
+const limit = 10;
+let used = 0;
+
+used = "none"; // (1)
+limit = 20; // (2)
+
+let report: string;
+console.log(report); // (3)
+```
+
+<details>
+<summary>点击查看答案</summary>
+
+1. `used = "none"`——`used` 被推断为 `number`，不能赋给字符串。确实需要两种类型，就声明 `let used: number | string = 0`。
+2. `limit = 20`——`limit` 用 `const` 声明，不能重新赋值。需要可变就改用 `let`。
+3. `console.log(report)`——`report` 声明了但还没有赋值。先赋值再读取，或者声明时直接初始化。
+
+三处错误在 Python 里都不会有任何提示：解释器要等到运行出问题才会报错，而前两处甚至不会出问题。
+
+</details>
 
 ## 练习
 
-将以下 Python 代码转换为 TypeScript：
+### 练习 1：变量声明
+
+将以下 Python 代码转换为 TypeScript，按「是否需要重新赋值」选择 `const` 或 `let`：
 
 ```python
 username = "developer"
 score = 95.5
 is_passed = True
 attempts = 3
+attempts += 1
+
+print(username, score, is_passed, attempts)  # developer 95.5 True 4
 ```
 
 <details>
 <summary>答案</summary>
 
 ```typescript
-const username: string = "developer";
-let score: number = 95.5;
-const isPassed: boolean = true; // Python 的 True 变成小写 true
-let attempts: number = 3;
+const username = "developer";
+const score = 95.5;
+const isPassed = true;
+let attempts = 3;
+attempts += 1;
+
+console.log(username, score, isPassed, attempts); // developer 95.5 true 4
 ```
 
-思考：为什么 `score` 和 `attempts` 用 `let`？因为分数可能会更新，尝试次数肯定会变。`username` 和 `isPassed` 用 `const` 因为它们在这次操作中不会变。
+**为什么这么写**：`username`、`score`、`isPassed` 声明之后没有再赋值，用 `const`；`attempts` 执行了 `+= 1`，用 `let`。四个变量都不需要写类型注解，编译器能从初始值推断出来。注意输出里的小写 `true`——Python 打印的是 `True`。
+
+</details>
+
+### 练习 2：平均值与保留小数
+
+将以下 Python 代码转换为 TypeScript：
+
+```python
+readings = [36.6, 37.2, 38.1, 36.9]
+average = sum(readings) / len(readings)
+
+print(round(average, 1))  # 37.2
+print(f"{average:.2f}")  # 37.20
+```
+
+<details>
+<summary>答案</summary>
+
+```typescript
+const readings = [36.6, 37.2, 38.1, 36.9];
+let total = 0;
+
+for (const reading of readings) {
+  total += reading;
+}
+
+const average = total / readings.length;
+
+console.log(Number(average.toFixed(1))); // 37.2
+console.log(average.toFixed(2)); // 37.20
+```
+
+**为什么这么写**：
+
+- 没有 `sum()` 的直接对应物，先循环累加（`reduce` 的写法见[数据结构](../data-structures/)）。
+- `round(x, 1)` 对应 `Number(x.toFixed(1))`：`toFixed` 返回的是字符串，要数字就再转一次。
+- `f"{average:.2f}"` 对应 `average.toFixed(2)`，两者得到的都是字符串。
+- 两边的小数位数都不多，没有触发「恰好一半」的规则；真要四舍五入到整数时，记得 `Math.round` 与 `round` 的规则不同。
+
+</details>
+
+### 练习 3：整除与取余
+
+下面的 Python 函数把账单平均分摊，返回「每人金额」与「剩下多少」。改写成 TypeScript，要求负数输入时结果与 Python 一致：
+
+```python
+def split_bill(total: int, people: int) -> tuple[int, int]:
+    return total // people, total % people
+
+
+print(split_bill(100, 3))  # (33, 1)
+print(split_bill(-7, 3))  # (-3, 2)
+```
+
+<details>
+<summary>答案</summary>
+
+```typescript
+function splitBill(total: number, people: number): [number, number] {
+  const each = Math.floor(total / people);
+  const left = ((total % people) + people) % people;
+  return [each, left];
+}
+
+console.log(splitBill(100, 3), splitBill(-7, 3)); // [ 33, 1 ] [ -3, 2 ]
+```
+
+**为什么这么写**：
+
+- `//` 向负无穷方向取整，对应 `Math.floor`，不能用 `Math.trunc`——`Math.trunc(-7 / 3)` 得到 `-2`，而 Python 的 `-7 // 3` 是 `-3`。
+- `%` 在 JavaScript 里符号跟着被除数，`-7 % 3` 是 `-1`。补一次 `+ people` 再取余，把它变成非负的 `2`。
+- 返回类型 `[number, number]` 是元组类型，对应 Python 的 `tuple[int, int]`。
 
 </details>
 
@@ -204,33 +761,125 @@ let attempts: number = 3;
 
 ## 自测清单
 
-- 能用 `const` / `let` 声明变量并说明默认选 `const` 的理由
-- 能解释 `number` 统一整数与浮点数，与 Python `int` / `float` 的区别
-- 能依靠类型推断写声明，并判断何时必须显式标注
-- 能用联合类型表达「多种可能的值」并说明收窄前能做什么
-- 能说明 `any` 与 `unknown` 的差别，以及为什么优先 `unknown`
+- 能用 `const` / `let` 声明变量，并说明默认选 `const` 的理由
+- 能说出三种需要手写类型注解的场合
+- 能解释 `number` 统一整数与小数，以及它与 Python `int` / `float` 在取值范围上的差别
+- 能写出 `//`、`%`、`round()` 在 TypeScript 里的等价写法，并说明负数与「恰好一半」时的差异
+- 能说明 `NaN` 是怎么产生的，以及为什么只能用 `Number.isNaN` 判断
+- 能列出 Python 与 JavaScript 真值规则的差异，并写出明确的判断条件
+- 能说明 `null` 与 `undefined` 各自出现的场合
+- 能解释 `const` 为什么不等于「不可变」
 
 ## 面试追问
 
-**什么时候用 `let`，什么时候用 `const`？**
-
-默认 `const`，只有确定需要重新赋值时才用 `let`。这是 TypeScript 社区的最佳实践，能减少意外修改。
-
-**TypeScript 的 `any` 类型是什么？应该避免吗？**
-
-`any` 表示任意类型，会绕过类型检查。能不用就不用。如果真不知道类型，用 `unknown` 更安全，因为它要求使用前做类型检查。
+### 问题 1：let、const、var 有什么区别？
 
 ```typescript
-// ❌ 避免
-let unchecked: any = fetchData();
-unchecked.whatever(); // 编译通过，运行时可能崩溃
+function demo(): void {
+  if (true) {
+    var legacy = 1; // var 不认块级作用域
+    const scoped = 2;
+  }
 
-// ✅ 更安全
-let data: unknown = fetchData();
-if (typeof data === "object" && data !== null) {
-  // 使用前先检查
+  console.log(legacy); // 1：泄漏到了 if 外面
+  // @ts-expect-error const 只在花括号内有效
+  console.log(scoped);
+}
+
+demo();
+```
+
+| 行为         | `var`            | `let` / `const`            |
+| ------------ | ---------------- | -------------------------- |
+| 作用域       | 函数             | 花括号（块级）             |
+| 重复声明     | 允许             | 报错                       |
+| 声明之前访问 | 得到 `undefined` | 报错（暂时性死区）         |
+| 重新赋值     | 允许             | `let` 允许，`const` 不允许 |
+
+新代码一律不用 `var`。
+
+### 问题 2：`==` 和 `===` 有什么区别？
+
+`==` 会先做类型转换再比较，`===` 类型不同就直接返回 `false`：
+
+```typescript
+// @ts-expect-error == 先转换再比较，0 与 "" 相等；TypeScript 提示两个类型没有重叠
+console.log(0 == "");
+
+const a: string | undefined = undefined;
+const b: null | undefined = null;
+console.log(a == b, a === b); // true false
+```
+
+`null == undefined` 是 `true`，这是 `==` 少数几个有用的场合之一。其余情况一律用 `===` 与 `!==`，避免 `"0" == 0`、`"" == 0` 这类隐式转换。
+
+### 问题 3：怎么判断一个值是不是 NaN？
+
+```typescript
+const value = Number("abc");
+
+console.log(Number.isNaN(value)); // true
+console.log(Number.isInteger(value)); // false
+```
+
+用 `Number.isNaN`。`value === NaN` 永远是 `false`，因为 `NaN` 不等于任何值；全局函数 `isNaN()` 会先把参数转成数字，`isNaN("abc")` 也返回 `true`，容易误判。要判断「是不是一个正常的数字」，`Number.isInteger` 与 `Number.isFinite` 更直接。
+
+### 问题 4：为什么 `0.1 + 0.2 === 0.3` 是 false？
+
+两门语言都用 64 位浮点数（IEEE 754），`0.1` 与 `0.2` 在二进制里都是无限循环小数，只能近似存储，相加的结果与 `0.3` 的近似值差了大约 `5.5e-17`。处理办法：
+
+- 比较时用误差范围：`Math.abs(a - b) < Number.EPSILON`。
+- 展示时用 `toFixed(2)` 保留位数。
+- 涉及金额时以「分」为单位，用整数计算。
+
+Python 的 `0.1 + 0.2 == 0.3` 同样是 `False`，处理思路也相同（`math.isclose`）。
+
+### 问题 5：number 能精确表示多大的整数？
+
+`-(2^53 - 1)` 到 `2^53 - 1`，即 `Number.MIN_SAFE_INTEGER` 到 `Number.MAX_SAFE_INTEGER`：
+
+```typescript
+console.log(Number.MAX_SAFE_INTEGER === 2 ** 53 - 1); // true
+console.log(Number.isSafeInteger(9007199254740991), Number.isSafeInteger(9007199254740992));
+// true false
+```
+
+超出这个范围，相邻的整数无法区分（`2 ** 53 + 1 === 2 ** 53` 为 `true`）。可能超过范围的数据（雪花 ID、大额金额）用 `bigint`，或者让后端以字符串返回。
+
+### 问题 6：null 和 undefined 有什么区别？
+
+- `undefined` 是系统给出的「没有赋值」：未初始化的变量、不存在的属性、没有返回值的函数。
+- `null` 是代码里显式写出的「故意为空」。
+
+```typescript
+function findName(id: number): string | undefined {
+  if (id === 1) {
+    return "Ada";
+  }
+  return undefined;
+}
+
+const profile: { name?: string } = {};
+
+console.log(findName(2), profile.name, null); // undefined undefined null
+console.log(typeof undefined, typeof null); // undefined object
+```
+
+项目里通常统一用 `undefined` 表示「没有」，`null` 只在与外部接口对接时出现。判断时用 `===`；`typeof null === "object"` 是历史遗留，不能用它来区分两者。
+
+### 问题 7：为什么 `Boolean([])` 是 true，而 Python 的 `bool([])` 是 false？
+
+JavaScript 的假值很少：`false`、`0`（以及 `-0`、`0n`）、`""`、`null`、`undefined`、`NaN`。空数组、空对象都是对象，对象永远是真的。Python 则为每种容器定义了「是否为空」的真值规则。
+
+```typescript
+const items: number[] = [];
+
+if (items.length === 0) {
+  console.log("没有元素"); // 没有元素
 }
 ```
+
+所以 JavaScript 里判断「有没有元素」必须写 `length`，不能照搬 Python 的 `if items:`。
 
 ---
 

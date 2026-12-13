@@ -2,13 +2,35 @@
 
 **会 Python？用你写过的代码学 TypeScript。** 同一段逻辑，两种写法。先看类型检查能帮你发现什么，再用熟悉的算法试一遍。
 
-[在线学习](https://muyuq.github.io/PyToTS_WEB/) · [对照手册](https://muyuq.github.io/PyToTS_WEB/handbook/) · [English](./README_EN.md)
+[在线学习](https://muyuq.github.io/PyToTS_WEB/) · [25 分钟速成](https://muyuq.github.io/PyToTS_WEB/paths/fast-track/) · [对照手册](https://muyuq.github.io/PyToTS_WEB/handbook/) · [English](./README_EN.md)
 
 [![函数需要 name，调用却只传了 age。首页并排展示 Python 和 TypeScript 的写法。](./docs/screenshots/home.webp)](./docs/screenshots/home.webp)
 
 上例只传了 `age`。Python 执行到 `user["name"]` 时才抛出 `KeyError`；TypeScript 检查调用时就会指出，对象字面量里多了未声明的 `age`。
 
-[22 节对照课](https://muyuq.github.io/PyToTS_WEB/paths/) → [36 道算法题](https://muyuq.github.io/PyToTS_WEB/algorithms/) → [104 道测验题与解析](https://muyuq.github.io/PyToTS_WEB/practice/quiz/)
+[四条路径，共 24 课](https://muyuq.github.io/PyToTS_WEB/paths/) → [36 道算法题](https://muyuq.github.io/PyToTS_WEB/algorithms/) → [测验 23 组共 163 题](https://muyuq.github.io/PyToTS_WEB/practice/quiz/)
+
+<details>
+<summary>按目标选课，查看课程源码</summary>
+
+| 路径     | 课时 | 你要完成的事                             |
+| -------- | ---- | ---------------------------------------- |
+| 准备入门 | 2    | 区分编译错误和运行错误，跑通第一个程序   |
+| 基础入门 | 5    | 把计费规则写成函数，保留前导零和免邮订单 |
+| 语法迁移 | 8    | 接入异步报价，用生成器逐条处理订单       |
+| 进阶实战 | 9    | 校验外部输入，用类型编程约束模块接口     |
+
+```text
+src/
+├── content/docs/paths/   # 四条学习路径，共 24 课
+│   ├── preparation/      # 准备路径 2 课
+│   ├── foundation/       # 基础路径 5 课
+│   ├── migration/        # 迁移路径 8 课
+│   └── advanced/         # 进阶路径 9 课
+└── data/quizzes.ts       # 测验题库（163 题）
+```
+
+</details>
 
 ## 试一题：两数之和
 

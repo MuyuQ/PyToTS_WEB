@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync, existsSync } from "node:fs";
+import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { JSDOM } from "jsdom";
 
@@ -38,11 +38,15 @@ function loadPage(page: string): string {
 /** 在页面自身的 JS 上下文里跑 axe（runScripts: outside-only，页面脚本不执行） */
 async function axeViolations(html: string): Promise<{ id: string; impact: string | null }[]> {
   const dom = new JSDOM(html, { runScripts: "outside-only", pretendToBeVisual: true });
-  dom.window.eval(readFileSync(resolve("node_modules/axe-core/axe.min.js"), "utf8"));
-  const violations = await dom.window.eval(
-    "axe.run(document, { resultTypes: ['violations'] }).then((r) => JSON.parse(JSON.stringify(r.violations)))"
-  );
-  return violations as { id: string; impact: string | null }[];
+  try {
+    dom.window.eval(readFileSync(resolve("node_modules/axe-core/axe.min.js"), "utf8"));
+    const violations = await dom.window.eval(
+      "axe.run(document, { resultTypes: ['violations'] }).then((r) => JSON.parse(JSON.stringify(r.violations)))"
+    );
+    return violations as { id: string; impact: string | null }[];
+  } finally {
+    dom.window.close();
+  }
 }
 
 describe.each(PAGES)("真实页面可访问性：/%s", (page) => {
@@ -55,7 +59,9 @@ describe.each(PAGES)("真实页面可访问性：/%s", (page) => {
       blocking.map((v) => `${v.id}(${v.impact})`),
       `发现阻断级违规：${blocking.map((v) => v.id).join(", ")}`
     ).toEqual([]);
-  }, 30_000);
+    // 长课程页（约 7000 个元素、40 个以上代码块）的 axe 分析在 JSDOM 里约需 20 秒，
+    // 与其他测试文件并行、CPU 被抢占时更久。30 秒会在重负载下把耗时误报成超时。
+  }, 60_000);
 
   it("html[lang]、title、单一 h1、站点主导航 aria-label", () => {
     const dom = new JSDOM(html);
@@ -106,5 +112,23 @@ describe("真实组件标记（来自构建产物）", () => {
       expect(el.getAttribute("aria-live")).toBe("polite");
       expect(el.getAttribute("role")).toBeNull();
     }
+  });
+
+  it("Card 图标都渲染出来了：全站没有空 svg", () => {
+    // Starlight 的 Icon 组件用 set:html 写入图标内容，图标名不在内置表里就是 undefined：
+    // 构建不报错，页面上只是一个空白方块（seti:function、seti:generic 这类名字并不存在）。
+    const emptyIcon = /<svg\b[^>]*\bclass="[^"]*\bicon\b[^"]*"[^>]*>\s*<\/svg>/g;
+    const count = (html: string) => html.match(emptyIcon)?.length ?? 0;
+    // 正则自身的契约：空标签算、带 path 的不算
+    expect(count('<svg aria-hidden="true" class="icon astro-x"></svg>')).toBe(1);
+    expect(count('<svg aria-hidden="true" class="icon astro-x"><path d="M1 1h2v2z"/></svg>')).toBe(
+      0
+    );
+
+    // recursive 模式返回的已经是相对于 dist 的路径
+    const broken = readdirSync("dist", { recursive: true, encoding: "utf8" })
+      .filter((file) => file.endsWith(".html"))
+      .filter((file) => count(readFileSync(resolve("dist", file), "utf8")) > 0);
+    expect(broken, `以下页面存在渲染为空的图标：${broken.join("、")}`).toEqual([]);
   });
 });
