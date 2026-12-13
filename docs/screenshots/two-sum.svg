@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="580" height="210" viewBox="0 0 580 210" role="img" aria-labelledby="title desc">
+  <title id="title">Two Sum · Python dict / TypeScript Map</title>
+  <desc id="desc">Store index 0 for the number 2. For the number 7 look up the key 2, which gives the pair of indices [0, 1].</desc>
+  <rect width="580" height="210" fill="#f3f3f0" rx="10"/>
+  <path d="M14 12h268M298 12h268" stroke="#805600" stroke-width="4"/>
+  <path d="M298 12h268" stroke="#1a559c" stroke-width="4"/>
+  <g font-family="ui-monospace,Consolas,'DejaVu Sans Mono',monospace" font-size="21" text-anchor="middle" fill="#171e25">
+    <g font-weight="700">
+      <text x="148" y="44" fill="#805600">Python</text>
+      <text x="432" y="44" fill="#1a559c">TypeScript</text>
+    </g>
+    <text x="148" y="80">seen[2] = 0</text>
+    <text x="432" y="80">seen.set(2, 0)</text>
+    <path d="M148 88v15m-6-6 6 6 6-6M432 88v15m-6-6 6 6 6-6" stroke="#536170" fill="none" stroke-width="2"/>
+    <text x="148" y="130">seen[9 - 7]</text>
+    <text x="432" y="130">seen.get(9 - 7)</text>
+    <path d="M148 141v12h284v-12M290 153v10" stroke="#536170" fill="none" stroke-width="2"/>
+    <rect x="172" y="162" width="236" height="38" rx="5" fill="#192b3d"/>
+    <text x="290" y="188" font-weight="700" fill="#fff">return [0, 1]</text>
+  </g>
+</svg>

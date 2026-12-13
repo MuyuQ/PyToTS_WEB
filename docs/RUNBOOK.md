@@ -1,102 +1,43 @@
-# Operations Runbook
+# 维护手册
 
-## Overview
+## 改动从哪里入手
 
-This runbook provides procedures for common operational tasks for [PyToTS](https://muyuq.github.io/PyToTS_WEB/), the Python to TypeScript learning site built with Astro + Starlight.
+| 要改的内容                | 先看哪里                                                                                                                                       | 验收时看什么                                                               |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| 课时与教学顺序            | [课程清单](../src/lib/curriculum.ts)、对应 MDX 的 `sidebar.order`、[相邻页](../src/lib/neighbours.ts)                                          | 首页、侧栏、上下课顺序相同；路径入口不计为课时                             |
+| Python 与 TypeScript 示例 | [课程示例测试](../tests/unit/content-execution.test.ts)、[题库](../src/data/quizzes.ts)                                                        | 先确认题目指的是类型、运行时容器还是 JSON 表示；正确选项能通过严格类型检查 |
+| 进度、收藏、测验成绩      | [兼容入口](../src/lib/progress-store.ts)、[数据模型](../src/lib/progress-model.ts)                                                             | 旧备份可读，重复导入不多计；目录旧链接可识别，未知路径仍可见               |
+| 保存失败与多标签页        | [存储适配](../src/lib/learning-storage.ts)、[提示与监听](../src/components/VisitRecorder.astro)、[我的](../src/components/ProgressPanel.astro) | 真实写入成功才通知；读不到原文时不自动覆盖。另一标签页能同步刷新           |
+| 主动练习                  | [自检记录](../src/lib/practice-check.ts)、[自检控件](../src/components/PracticeCheck.astro)                                                    | 可标记、撤销；清除普通学习进度后，自检不变                                 |
 
-## Common Issues
+### 两份记录不能混用
 
-### Site Down (P1)
+`ts-py-learning-progress` 保存课时与算法完成记录、收藏、测验摘要及历史和上次位置。`ts-py-practice-checks` 单独保存主动练习，键由页面路径和练习序号组成。调整路径或同页练习顺序前，检查旧自检是否会指向别的题。
 
-**Symptoms:**
+备份解析在 `progress-model.ts`，不依赖页面。匹配课程时兼容站点前缀、尾斜杠；已有收藏保留首次记录的原路径。成绩按原始分数和题量重算，按实际时间选择每组最新记录。相同组别、时刻、得分、题量视为同一次；旧版只有摘要时以摘要作为历史起点。当前浏览器的继续位置优先。
 
-- 502/503 errors
-- Timeout errors
-- Blank page
+`storage` 事件通知其他标签页，同页响应成功写入后派发的事件；从浏览器历史缓存恢复时重新读取两份记录。它们不是跨设备同步，也没有同时写入的事务保证。备份导入前暂停在另一页答题，减少互相覆盖的机会。
 
-**Diagnostic Steps:**
+## 提交前怎么验证
 
-1. Check GitHub Pages status: https://www.githubstatus.com/
-2. Check recent deployments in GitHub Actions
-3. Verify the site URL: https://muyuq.github.io/PyToTS_WEB/
-
-**Resolution:**
-
-```bash
-# Rollback to previous commit
-git revert HEAD
-git push origin main
-```
-
-### Build Failures (P2)
-
-**Symptoms:**
-
-- GitHub Actions failing
-- Local build fails
-- TypeScript errors
-
-**Diagnostic Steps:**
+在安装锁定依赖后，从仓库根目录运行：
 
 ```bash
-npm run typecheck
-npm run lint
-npm run linkcheck
-```
-
-**Resolution:**
-
-```bash
-# Fix lint issues
-npm run lint -- --fix
-
-# Clean build
-Remove-Item -Recurse -Force dist, node_modules -ErrorAction SilentlyContinue
-npm ci
-npm run build
-```
-
-### 404 Errors on Routes (P2)
-
-**Symptoms:**
-
-- Direct navigation to sub-pages fails
-- Refresh on sub-page shows 404
-
-**Diagnostic Steps:**
-
-1. Verify `base` config in `astro.config.mjs` (should be `/PyToTS_WEB/`)
-2. Test with `npm run preview`
-
-**Resolution:**
-
-```bash
-# Check base configuration
-Get-Content astro.config.mjs | Select-String "base"
-```
-
-### Broken Internal Links (P3)
-
-**Detection:**
-
-```bash
-npm run linkcheck
-```
-
-**Fix:**
-
-1. Update links in Markdown/MDX files
-2. Rebuild and redeploy
-
-## Useful Commands
-
-```bash
-# Health check
-curl -sSf https://muyuq.github.io/PyToTS_WEB/ > /dev/null && echo "OK" || echo "FAILED"
-
-# Security audit
-npm audit
-
-# Full quality check
 npm run check
+npm run test:e2e -- --project=chromium tests/e2e/progress-backup.spec.ts
 ```
+
+首次运行需安装浏览器，见[构建与发布](./DEPLOYMENT.md)。`check` 不含 E2E；如果更改了导航、主题、页面或测验，还要跑完整 Chromium 项目。`npm run lighthouse` 当前会上传报告，不是私有离线检查的一部分。
+
+建议用空白浏览器配置做一次手动验收：
+
+1. 打开「我的」和某节课，收藏、读到底，再完成同一组测验两次。检查一个新增收藏、一节已完成课程、两次作答与一组最新成绩。
+2. 导出、重复导入同一文件。确认计数不变；在另一份临时配置恢复，核对收藏可打开、首页可继续。
+3. 在窄屏展开作答记录，用键盘操作导入和导出。读写失败、损坏记录等用[边界测试](../tests/unit/progress-boundaries.test.ts)的模拟数据检查，不要改读者的浏览器存储。
+
+## 发布异常时先判断范围
+
+- **只在一台设备没有进度**：先看[排查手册](./TROUBLESHOOTING.md)，不要建议清空缓存或回退整个站点。
+- **只有一个页面异常**：用同一构建直接访问该路径。核对大小写、前缀、生成的 HTML 与原始 MDX；修来源文件而不是产物。
+- **整站或资源异常**：比对最近成功部署的提交号、本次部署结果和同版本本地预览，区分 Pages 服务异常、子路径配置和源码变化。浏览器流水线和发布结果要分开查。
+- **确认是发布回归**：记录受影响路径、首次失败版本和已知正常版本。优先准备范围明确的修复或回退变更，核对中间提交与数据兼容性，走评审、测试和批准后的正常发布流程。回退站点不能还原浏览器里已经清除的记录。

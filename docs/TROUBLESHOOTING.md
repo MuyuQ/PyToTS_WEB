@@ -1,131 +1,29 @@
-# Troubleshooting Guide
+# 进度与构建问题排查
 
-## Build Failures
+## 进度变成零，先别清除站点数据
 
-### TypeScript Errors
+1. **确认在同一处学习。** 检查浏览器、用户配置、无痕窗口、协议、主机名和端口。`localhost`、`127.0.0.1`、线上站点是不同来源。换回原环境能看到记录时，从「我的 → 备份与恢复」导出，再到新浏览器导入。
+2. **区分统计口径。** 路径首页不计入 22 节正式课程；题库另计 36 题。同一测验组重复作答，增加累计次数而非组数。面板显示最近 50 次，平均正确率按各组最近一次成绩计算。主动练习自检独立存放。
+3. **看到「未保存」或读写失败。** 检查当前站点的存储权限与剩余空间，排除只读策略后刷新核对。不要把暂时显示的零当作原记录已删除。完全禁止站点存储时，Starlight 的主题、标签页偏好等功能也可能不可用。
+4. **看到「原有进度格式无法识别」。** 先「导出进度」保存 `pytots-unreadable-*.json`。这只是原文留存，不能直接还原。不要改名当作正常备份，也不要把文件贴到公开问题区。先用独立浏览器配置验证另有可导入的正常备份，再决定是否在原环境清除损坏记录。
 
-**Error: `Cannot find module 'virtual:starlight/components/ThemeSelect'`**
+若没有可用备份，不要先重置。站点不保存云端副本，清除整个站点数据还会删除自检记录。导入有效备份后，可以在两个同源标签页分别打开课程和「我的」，切换一次收藏，核对是否同步；确认后可撤销收藏。
 
-This project does not override `ThemeSelect` in `astro.config.mjs`, so this error indicates an environment-specific issue. Check that `astro.config.mjs` does not reference `ThemeSelect` in the `components` block.
+## 应用能打开，但页面不对
 
-```bash
-Get-Content astro.config.mjs | Select-String -Pattern "ThemeSelect"
-```
+| 现象                       | 先检查                                                                                         | 怎样验证                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 首页或子页 404，样式丢失   | 本地地址是否包含 `/PyToTS_WEB/`；终端是否分配了另一个端口                                      | 在对应前缀下直接打开并刷新 `paths/foundation/variables/`         |
+| 搜索没有新内容             | 是否仍在开发服务器或旧的 `dist/`                                                               | 用 `npm run build` 重新生成 Pagefind 索引，再 `npm run preview`  |
+| 目录顺序不同或进度分母不对 | 课时是否同时出现在 `src/lib/curriculum.ts` 和对应 MDX；核对 `sidebar.order`、`kind` 及路径入口 | 执行 `npm run lint:content` 和 `npm run check`，查看上下课与目录 |
+| 链接或标题锚点失效         | 查产物报错对应的来源页面，不要直接改 `dist/`                                                   | 修正 MDX 相对链接或目标标题后，重新构建再跑 `npm run linkcheck`  |
 
-**General TypeScript errors:**
+## 安装、构建或测试失败
 
-```bash
-npm run typecheck
-```
+- **安装：** 先运行 `node --version` 和 `npm --version`。Node.js 应满足 `^22.22.3 || ^24.16.0 || >=26.3.0`，不是任意 22+。用 `npm ci` 按锁文件安装；如果提示清单与锁不符，先核对两者差异，不要删除 `package-lock.json` 重装。
+- **课程代码：** 检查 `PYTHON` 指向可用的 Python 3.10+ 解释器。用 `npm run test -- tests/unit/content-execution.test.ts` 区分类型检查、预测输出和课程示例问题。
+- **虚拟模块或类型报错：** 在项目根目录运行 `npm run typecheck` 和 `npm run build`。`astro:content` 等由 Astro 提供，不是要另装的 npm 包。核对内容集合、组件覆盖和报错行。
+- **测试读取不到页面：** 先 `npm run build`，再跑 `npm run test:a11y` 或 `npm run linkcheck`。构建前的旧 `dist/` 不能验证刚改过的源码。
+- **浏览器测试：** 缺少浏览器时先 `npx playwright install chromium`。确认 4321 端口未被其他项目占用；运行 `npm run test:e2e -- --project=chromium`，查看第一个失败页面和断言。
 
-### Astro Build Errors
-
-**Error: `Cannot find module 'astro:content'`**
-
-```bash
-npm run dev
-# Wait for "[content]" to appear, then Ctrl+C
-npm run build
-```
-
-**Memory Issues on Windows:**
-
-```bash
-$env:NODE_OPTIONS="--max-old-space-size=4096"
-npm run build
-```
-
-## Deployment Issues
-
-### GitHub Pages 404
-
-Check `base` config in `astro.config.mjs` — should be `/PyToTS_WEB/`:
-
-```bash
-Get-Content astro.config.mjs | Select-String "base"
-```
-
-### Assets Not Loading
-
-```bash
-# Verify asset paths
-curl -s https://muyuq.github.io/PyToTS_WEB/ | Select-String "stylesheet"
-
-# Check dist output
-ls dist/_astro/
-```
-
-## Content Issues
-
-### Navigation Missing Pages
-
-Check sidebar config in `astro.config.mjs`:
-
-```bash
-Get-Content astro.config.mjs | Select-String -Pattern "(autogenerate|label)"
-```
-
-Verify frontmatter does not have `draft: true`:
-
-```bash
-Get-ChildItem -Recurse src/content/docs -Include *.mdx | Select-String -Pattern "draft:"
-```
-
-## Test Failures
-
-### Vitest Failures
-
-```bash
-npm run test -- --run
-```
-
-### Playwright Failures
-
-```bash
-npx playwright install
-npx playwright test --headed
-```
-
-### Accessibility Failures
-
-```bash
-npm run test:a11y
-```
-
-## Link Issues
-
-```bash
-npm run linkcheck
-```
-
-## Environment Issues
-
-### Node Version
-
-```bash
-node --version  # Should be 22+ (22.22.3+ or 24.16.0+)
-```
-
-### npm Issues
-
-```bash
-npm cache clean --force
-Remove-Item -Recurse -Force node_modules, package-lock.json -ErrorAction SilentlyContinue
-npm install
-```
-
-## Complete Reset
-
-```bash
-Remove-Item -Recurse -Force node_modules, dist, .astro -ErrorAction SilentlyContinue
-npm cache clean --force
-npm ci
-npm run build
-npm run check
-```
-
-## Getting Help
-
-- [Astro documentation](https://docs.astro.build)
-- [Starlight documentation](https://starlight.astro.build)
-- Check `.github/workflows/` for CI configuration
+仍无法解决时，记录操作步骤、页面相对路径、操作系统、浏览器及版本、第一次报错与预期结果。只提供脱敏信息，不要附本人的进度文件、存储截图或账号信息。发布异常见[维护手册](./RUNBOOK.md)。
