@@ -34,7 +34,7 @@ const total = totalLessonCount();
 </aside>
 
 <script>
-  import { getProgress } from "../lib/progress-store";
+  import { getProgress, normPath } from "../lib/progress-store";
 
   const card = document.querySelector<HTMLElement>("[data-continue-card]");
   if (card) {
@@ -51,27 +51,39 @@ const total = totalLessonCount();
     const hint = card.querySelector<HTMLElement>("[data-continue-hint]");
     const meta = card.querySelector<HTMLElement>("[data-continue-meta]");
 
-    const progress = getProgress();
-    const last = progress.lastVisited
-      ? routes.find((r) => r.route === progress.lastVisited)
-      : undefined;
-
-    if (last && link && titleEl) {
-      if (label) label.textContent = "继续上次";
-      titleEl.textContent = last.title;
-      link.href = `${base}${last.route}`;
-      if (meta) meta.textContent = last.kind === "algorithm" ? "算法题" : "课程";
-      if (hint) {
-        const knownRoutes = new Set(routes.map((route) => route.route.replace(/\/$/, "")));
-        const done = new Set(
-          progress.lessons
-            .map((lesson) => lesson.path.replace(/\/$/, ""))
-            .filter((path) => knownRoutes.has(path))
-        ).size;
+    if (link && titleEl && label && hint && meta) {
+      // 保存服务端渲染的默认入口。另一个标签页清空记录时，不留下一张过期的“继续上次”卡片。
+      const initial = {
+        label: label.textContent,
+        href: link.href,
+        title: titleEl.textContent,
+        hint: hint.textContent,
+        meta: meta.textContent,
+      };
+      const known = new Map(routes.map((row) => [normPath(row.route), row]));
+      const refresh = () => {
+        const progress = getProgress();
+        const last = known.get(normPath(progress.lastVisited));
+        if (!last) {
+          label.textContent = initial.label;
+          link.href = initial.href;
+          titleEl.textContent = initial.title;
+          hint.textContent = initial.hint;
+          meta.textContent = initial.meta;
+          delete card.dataset.hasProgress;
+          return;
+        }
+        label.textContent = "继续上次";
+        titleEl.textContent = last.title;
+        link.href = base + last.route;
+        meta.textContent = last.kind === "algorithm" ? "算法题" : "课程";
+        const done = progress.lessons.filter((item) => known.has(normPath(item.path))).length;
         hint.textContent =
           done > 0 ? `已完成 ${done} 项，接着往下走。` : "上次看到这里，接着往下走。";
-      }
-      card.dataset.hasProgress = "true";
+        card.dataset.hasProgress = "true";
+      };
+      refresh();
+      window.addEventListener("progress-updated", refresh);
     }
   }
 </script>

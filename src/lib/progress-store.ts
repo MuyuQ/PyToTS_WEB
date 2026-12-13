@@ -1,191 +1,49 @@
-/**
- * 学习进度存储系统
- * 使用 localStorage 存储用户的学习进度
- */
+/** 页面操作入口。备份格式、合并规则与浏览器读写各自独立，可脱离 DOM 测试。 */
 import { allLessonRoutes } from "./curriculum";
+import { commitSnapshot, readSnapshot, reportStorageIssue } from "./learning-storage";
+import {
+  emptyProgress,
+  normPath,
+  parseProgress,
+  type LearningProgress,
+  type LessonProgress,
+  type QuizResult,
+} from "./progress-model";
 
-export interface LessonProgress {
-  path: string;
-  title: string;
-  completedAt: string;
-  type: "lesson" | "algorithm" | "quiz";
+// 保留原有入口，避免组件和外部调用者跟着目录拆分改路径。
+export { mergeLearningProgress, normPath, parseProgressBlob } from "./progress-model";
+export type { LearningProgress, LessonProgress, QuizResult } from "./progress-model";
+
+export function readProgressSnapshot() {
+  return readSnapshot("progress", parseProgress, emptyProgress);
 }
 
-export interface QuizResult {
-  quizId: string;
-  score: number;
-  total: number;
-  percentage: number;
-  completedAt: string;
-}
-
-export interface LearningProgress {
-  lessons: LessonProgress[];
-  quizzes: QuizResult[];
-  /** 每次完成的作答记录；旧数据以保留的最近成绩作为历史起点。 */
-  quizAttempts: QuizResult[];
-  bookmarks: string[];
-  lastVisited: string;
-}
-
-const STORAGE_KEY = "ts-py-learning-progress";
-
-/** 路径规范化：统一去掉尾部斜杠，作为进度匹配的口径 */
-export function normPath(path: string): string {
-  return String(path || "").replace(/\/$/, "");
-}
-
-/** localStorage 是外部输入（手改/旧版本/损坏都可能），读取时校验形状而不是盲目 cast */
-function isLessonProgress(value: unknown): value is LessonProgress {
-  if (typeof value !== "object" || value === null) return false;
-  const v = value as Record<string, unknown>;
-  return (
-    typeof v.path === "string" &&
-    typeof v.title === "string" &&
-    typeof v.completedAt === "string" &&
-    (v.type === "lesson" || v.type === "algorithm" || v.type === "quiz")
-  );
-}
-
-function isQuizResult(value: unknown): value is QuizResult {
-  if (typeof value !== "object" || value === null) return false;
-  const v = value as Record<string, unknown>;
-  return (
-    typeof v.quizId === "string" &&
-    typeof v.completedAt === "string" &&
-    typeof v.score === "number" &&
-    Number.isInteger(v.score) &&
-    v.score >= 0 &&
-    typeof v.total === "number" &&
-    Number.isInteger(v.total) &&
-    v.total > 0 &&
-    v.score <= v.total &&
-    typeof v.percentage === "number" &&
-    Number.isFinite(v.percentage)
-  );
-}
-
-function parseProgress(value: unknown): LearningProgress | null {
-  if (typeof value !== "object" || value === null) return null;
-  const v = value as Record<string, unknown>;
-  if (!Array.isArray(v.lessons) || !Array.isArray(v.quizzes) || !Array.isArray(v.bookmarks))
-    return null;
-  const quizzes = v.quizzes.filter(isQuizResult);
-  return {
-    lessons: v.lessons.filter(isLessonProgress),
-    quizzes,
-    quizAttempts: Array.isArray(v.quizAttempts)
-      ? v.quizAttempts.filter(isQuizResult)
-      : [...quizzes],
-    bookmarks: v.bookmarks.filter((path): path is string => typeof path === "string"),
-    lastVisited: typeof v.lastVisited === "string" ? v.lastVisited : "",
-  };
-}
-
-function emptyProgress(): LearningProgress {
-  return { lessons: [], quizzes: [], quizAttempts: [], bookmarks: [], lastVisited: "" };
-}
-
-/**
- * 合并两份进度（导出/导入的备份恢复）：
- * 课程与测验按 path/quizId 去重，completedAt 更新的一方胜出；收藏取并集。
- */
-export function mergeLearningProgress(
-  current: LearningProgress,
-  incoming: LearningProgress
-): LearningProgress {
-  const lessons = new Map(current.lessons.map((l) => [normPath(l.path), l]));
-  for (const lesson of incoming.lessons) {
-    const key = normPath(lesson.path);
-    const existing = lessons.get(key);
-    if (!existing || existing.completedAt < lesson.completedAt) {
-      lessons.set(key, { ...lesson, path: key });
-    }
-  }
-
-  const quizzes = new Map(current.quizzes.map((q) => [q.quizId, q]));
-  for (const quiz of incoming.quizzes) {
-    const existing = quizzes.get(quiz.quizId);
-    if (!existing || existing.completedAt < quiz.completedAt) {
-      quizzes.set(quiz.quizId, quiz);
-    }
-  }
-
-  // 作答历史取并集：quizId + completedAt + score 相同的重复记录只留一条
-  const attemptKey = (attempt: QuizResult) =>
-    `${attempt.quizId}\u0000${attempt.completedAt}\u0000${attempt.score}`;
-  const attempts = new Map(current.quizAttempts.map((a) => [attemptKey(a), a]));
-  for (const attempt of incoming.quizAttempts) {
-    attempts.set(attemptKey(attempt), attempt);
-  }
-
-  return {
-    lessons: [...lessons.values()],
-    quizzes: [...quizzes.values()],
-    quizAttempts: [...attempts.values()],
-    bookmarks: [...new Set([...current.bookmarks, ...incoming.bookmarks])],
-    // 当前设备已有学习记录时不覆盖"继续学习"的落点
-    lastVisited: current.lastVisited || incoming.lastVisited,
-  };
-}
-
-/** 解析导入文件文本：形状不合格返回 null，调用方据此提示而不是盲目写入 */
-export function parseProgressBlob(text: string): LearningProgress | null {
-  try {
-    const parsed: unknown = JSON.parse(text);
-    return parseProgress(parsed);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * 获取当前进度
- */
 export function getProgress(): LearningProgress {
-  if (typeof window === "undefined") {
-    return emptyProgress();
-  }
-
-  try {
-    const data = localStorage.getItem(STORAGE_KEY);
-    if (data) {
-      const parsed: unknown = JSON.parse(data);
-      const progress = parseProgress(parsed);
-      if (progress) return progress;
-    }
-  } catch (e) {
-    console.error("Failed to load progress:", e);
-  }
-
-  return emptyProgress();
+  const snapshot = readProgressSnapshot();
+  return snapshot.status === "ready" ? snapshot.value : emptyProgress();
 }
 
-/**
- * 保存进度
- */
+export function trySaveProgress(progress: LearningProgress): boolean {
+  return commitSnapshot("progress", progress);
+}
+
 export function setProgress(progress: LearningProgress): void {
-  if (typeof window === "undefined") return;
-
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
-    window.dispatchEvent(new CustomEvent("progress-updated", { detail: progress }));
-  } catch (e) {
-    console.error("Failed to save progress:", e);
-  }
+  trySaveProgress(progress);
 }
 
-/**
- * 清除所有进度
- */
-export function clearProgress(): void {
-  if (typeof window === "undefined") return;
+export function tryClearProgress(): boolean {
+  return commitSnapshot("progress", null);
+}
 
-  try {
-    localStorage.removeItem(STORAGE_KEY);
-  } catch (e) {
-    console.error("Failed to clear progress:", e);
-  }
+export function clearProgress(): void {
+  tryClearProgress();
+}
+
+function writableProgress(): LearningProgress | null {
+  const snapshot = readProgressSnapshot();
+  if (snapshot.status === "ready") return snapshot.value;
+  reportStorageIssue("progress", snapshot.status);
+  return null;
 }
 
 /**
@@ -196,10 +54,11 @@ export function markAsCompleted(
   title: string,
   type: "lesson" | "algorithm" | "quiz"
 ): void {
-  const progress = getProgress();
+  const progress = writableProgress();
+  if (!progress) return;
 
   // 检查是否已存在
-  const existingIndex = progress.lessons.findIndex((l) => l.path === path);
+  const existingIndex = progress.lessons.findIndex((l) => normPath(l.path) === normPath(path));
   const lesson: LessonProgress = {
     path,
     title,
@@ -221,7 +80,7 @@ export function markAsCompleted(
  */
 export function isCompleted(path: string): boolean {
   const progress = getProgress();
-  return progress.lessons.some((l) => l.path === path);
+  return progress.lessons.some((l) => normPath(l.path) === normPath(path));
 }
 
 /**
@@ -229,14 +88,16 @@ export function isCompleted(path: string): boolean {
  */
 export function saveQuizResult(quizId: string, score: number, total: number): void {
   if (
-    !Number.isInteger(score) ||
-    !Number.isInteger(total) ||
+    !Number.isSafeInteger(score) ||
+    !Number.isSafeInteger(total) ||
+    !quizId.trim() ||
     total <= 0 ||
     score < 0 ||
     score > total
   )
     return;
-  const progress = getProgress();
+  const progress = writableProgress();
+  if (!progress) return;
   const percentage = Math.round((score / total) * 100);
 
   const result: QuizResult = {
@@ -271,8 +132,9 @@ export function getQuizResult(quizId: string): QuizResult | null {
  * 添加书签
  */
 export function addBookmark(path: string): void {
-  const progress = getProgress();
-  if (!progress.bookmarks.includes(path)) {
+  const progress = writableProgress();
+  if (!progress) return;
+  if (!progress.bookmarks.some((item) => normPath(item) === normPath(path))) {
     progress.bookmarks.push(path);
     setProgress(progress);
   }
@@ -282,8 +144,9 @@ export function addBookmark(path: string): void {
  * 移除书签
  */
 export function removeBookmark(path: string): void {
-  const progress = getProgress();
-  progress.bookmarks = progress.bookmarks.filter((b) => b !== path);
+  const progress = writableProgress();
+  if (!progress) return;
+  progress.bookmarks = progress.bookmarks.filter((b) => normPath(b) !== normPath(path));
   setProgress(progress);
 }
 
@@ -292,7 +155,7 @@ export function removeBookmark(path: string): void {
  */
 export function isBookmarked(path: string): boolean {
   const progress = getProgress();
-  return progress.bookmarks.includes(path);
+  return progress.bookmarks.some((item) => normPath(item) === normPath(path));
 }
 
 /**
@@ -307,7 +170,8 @@ export function getBookmarks(): string[] {
  * 更新最后访问时间
  */
 export function updateLastVisited(path: string): void {
-  const progress = getProgress();
+  const progress = writableProgress();
+  if (!progress) return;
   progress.lastVisited = path;
   setProgress(progress);
 }

@@ -1,13 +1,5 @@
 ---
-/**
- * 访问记录器 —— 为首页「继续学习」卡片供数
- *
- * 改造前 `progress-store.updateLastVisited()` 是个死函数：没有任何地方调用它，
- * `lastVisited` 永远是空串。这里在每次进入学习内容页时写入当前路径。
- *
- * 挂在 Header.astro 里只是为了拿到一个「每页都渲染」的挂载点，
- * 它本身不输出可见内容。
- */
+/** 每页只安装一次跨标签页通知。只有进入学习内容页才写入继续学习位置。 */
 import { learningRoutes } from "../lib/learning-routes";
 
 const routes = await learningRoutes();
@@ -15,7 +7,13 @@ const routes = await learningRoutes();
 
 <div data-visit-recorder data-routes={JSON.stringify(routes)} hidden></div>
 
+<div class="save-notice" data-save-notice hidden>
+  <span role="status"></span>
+  <button type="button">关闭提示</button>
+</div>
+
 <script>
+  import { observeLearningStorage } from "../lib/learning-storage";
   import { updateLastVisited } from "../lib/progress-store";
 
   function record(): void {
@@ -35,7 +33,51 @@ const routes = await learningRoutes();
     if (routes.some((r) => r.route === current)) updateLastVisited(current);
   }
 
+  observeLearningStorage();
+  const notice = document.querySelector<HTMLElement>("[data-save-notice]");
+  if (notice) {
+    const message = notice.querySelector("span")!;
+    notice.querySelector("button")?.addEventListener("click", () => {
+      notice.hidden = true;
+    });
+    window.addEventListener("learning-storage-error", (event) => {
+      const { store, reason } = (event as CustomEvent<{ store: string; reason: string }>).detail;
+      const subject = store === "checks" ? "练习自检" : "学习进度";
+      notice.hidden = false;
+      message.textContent =
+        reason === "invalid"
+          ? subject + "原记录无法读取，本次未覆盖。"
+          : subject + "未保存，请检查浏览器存储权限和剩余空间。";
+    });
+  }
   record();
-  // Starlight 0.28 是 MPA 全页加载，astro:page-load 当前不会触发；保留监听以便未来升级视图过渡
-  document.addEventListener("astro:page-load", record);
 </script>
+
+<style>
+  .save-notice:not([hidden]) {
+    position: fixed;
+    inset-inline: 1rem;
+    bottom: max(1rem, env(safe-area-inset-bottom));
+    margin-inline: auto;
+    max-width: 36rem;
+    padding: 0.75rem 1rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-raised);
+    color: var(--sl-color-text);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+
+  .save-notice button {
+    flex-shrink: 0;
+    color: inherit;
+    background: none;
+    border: none;
+    padding-block: 0.5rem;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+</style>

@@ -8,7 +8,7 @@
  * 数据只在本机 localStorage，不上传；形状按外部输入校验。
  */
 
-const STORAGE_KEY = "ts-py-practice-checks";
+import { commitSnapshot, readSnapshot, reportStorageIssue } from "./learning-storage";
 
 export type PracticeCheckValue = "correct";
 export type PracticeChecks = Record<string, PracticeCheckValue>;
@@ -24,31 +24,21 @@ export function parseChecks(value: unknown): PracticeChecks | null {
 }
 
 export function getChecks(): PracticeChecks {
-  if (typeof window === "undefined") return {};
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-    return parseChecks(JSON.parse(raw) as unknown) ?? {};
-  } catch {
-    return {};
-  }
+  const snapshot = readSnapshot("checks", parseChecks, () => ({}));
+  return snapshot.status === "ready" ? snapshot.value : {};
 }
 
-/** value 传 null 表示「再看一遍」，即撤销这条自检 */
+/** 自检与课程进度分别持久化；写入未完成时仍返回旧状态，不能把按钮画成已保存。 */
 export function setCheck(id: string, value: PracticeCheckValue | null): PracticeChecks {
-  const checks = getChecks();
+  const snapshot = readSnapshot<PracticeChecks>("checks", parseChecks, () => ({}));
+  if (snapshot.status !== "ready") {
+    reportStorageIssue("checks", snapshot.status);
+    return {};
+  }
+  const checks = { ...snapshot.value };
   if (value === null) delete checks[id];
   else checks[id] = value;
-
-  if (typeof window !== "undefined") {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(checks));
-      window.dispatchEvent(new CustomEvent("practice-check-updated", { detail: checks }));
-    } catch {
-      // 无痕模式或配额满：静默降级，不打断阅读
-    }
-  }
-  return checks;
+  return commitSnapshot("checks", checks) ? checks : snapshot.value;
 }
 
 /** 某一页已答对的题数；键格式为 `${pageKey}#${index}` */

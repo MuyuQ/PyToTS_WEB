@@ -182,9 +182,7 @@ const allRoutes = [...TRACK_ORDER.flatMap((track) => trackRoutes(track)), ...alg
   }
 
   window.addEventListener("progress-updated", schedule(renderIndicators));
-  // Starlight 0.28 是 MPA 全页加载，astro:page-load 当前不会触发；
   // 保留监听，未来升级视图过渡后无需改动即可恢复行为
-  document.addEventListener("astro:page-load", schedule(init));
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", schedule(init));

@@ -55,10 +55,11 @@ const lessonPaths = TRACK_ORDER.flatMap((track) => trackRoutes(track));
         }
       }
       if (!matched) return;
-      if (link.querySelector(".lesson-completion-marker")) return;
+      // 标记可能来自上一次绘制，其他标签页导入或清除后也要更新它。
 
       const done = completed.has(normPath(matched));
-      const marker = document.createElement("span");
+      const previous = link.querySelector<HTMLElement>(".lesson-completion-marker");
+      const marker = previous ?? document.createElement("span");
       marker.className = "lesson-completion-marker";
       marker.style.cssText =
         "display:inline-block;width:.5rem;height:.5rem;margin-inline-start:.35rem;border:1px solid var(--border-default);border-radius:2px;vertical-align:middle;";
@@ -68,7 +69,7 @@ const lessonPaths = TRACK_ORDER.flatMap((track) => trackRoutes(track));
       }
       marker.setAttribute("aria-label", done ? "已完成" : "未完成");
       marker.setAttribute("title", done ? "已完成" : "未完成");
-      link.appendChild(marker);
+      if (!previous) link.appendChild(marker);
     });
   }
 
@@ -83,6 +84,4 @@ const lessonPaths = TRACK_ORDER.flatMap((track) => trackRoutes(track));
   }
 
   window.addEventListener("progress-updated", schedule);
-  // Starlight 0.28 是 MPA 全页加载，astro:page-load 当前不会触发；保留监听以便未来升级视图过渡
-  document.addEventListener("astro:page-load", schedule);
 </script>

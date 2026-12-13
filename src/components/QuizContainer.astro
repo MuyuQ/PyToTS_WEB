@@ -32,7 +32,7 @@ const questions = questionsFor(quizId);
     <div
       class="quiz-container"
       data-quiz-id={quizId}
-      role="region"
+      role="group"
       aria-label="编程测验"
       tabindex="-1"
     >
@@ -53,7 +53,7 @@ const questions = questionsFor(quizId);
           提交答案
         </button>
       </div>
-      <div class="quiz-result" style="display: none;" role="region" aria-label="测验结果" />
+      <div class="quiz-result" style="display: none;" role="group" aria-label="测验结果" />
     </div>
   )
 }
@@ -61,9 +61,7 @@ const questions = questionsFor(quizId);
 <script>
   import { initQuizContainers } from "../lib/quiz-ui";
 
-  // Astro 的 <script> 是 module（defer 执行），DOM 此时已就绪，无需再等 DOMContentLoaded
+  // Astro 的 <script> 是 module（defer 执行），DOM 此时已就绪，无需再等 DOMContentLoaded。
+  // 站点是纯 MPA（没有 <ClientRouter />），也就不需要 astro:page-load 二次初始化。
   initQuizContainers();
-  // Starlight 0.28 是 MPA 全页加载，astro:page-load 当前不会触发；
-  // 保留监听，未来升级视图过渡后无需改动即可恢复行为
-  document.addEventListener("astro:page-load", () => initQuizContainers());
 </script>

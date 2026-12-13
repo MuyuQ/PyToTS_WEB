@@ -8,22 +8,17 @@
  * 全部数据来自 localStorage，课程清单来自 lib/curriculum.ts 与内容集合，
  * 页面本身不写死任何数量。
  */
-import { getCollection, type CollectionEntry } from "astro:content";
+import { getCollection } from "astro:content";
 import { TRACK_ORDER, TRACKS, trackLessonCount, lessonRoute, CURRICULUM } from "../lib/curriculum";
 import { docRoute } from "../lib/doc-id";
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-const algorithms = await getCollection(
-  "docs",
-  (entry: CollectionEntry<"docs">) =>
-    entry.id.startsWith("algorithms/") && entry.data.kind === "algorithm"
-);
-
-const algorithmRoutes = algorithms.map((entry) => {
-  const slug = entry.id.replace(/\.(mdx|md|)$/, "").replace(/(^|\/)index$/, "");
-  return `/${slug}/`;
-});
+const documents = await getCollection("docs");
+const bookmarkPages = documents.map((entry) => [docRoute(entry.id), entry.data.title]);
+const algorithmRoutes = documents
+  .filter((entry) => entry.id.startsWith("algorithms/") && entry.data.kind === "algorithm")
+  .map((entry) => docRoute(entry.id));
 
 const tracks = TRACK_ORDER.map((id) => ({
   id,
@@ -34,7 +29,7 @@ const tracks = TRACK_ORDER.map((id) => ({
   href: `${base}/paths/${id}/`,
 }));
 
-const lessons = await getCollection("docs", (entry) => entry.data.kind === "lesson");
+const lessons = documents.filter((entry) => entry.data.kind === "lesson");
 const quizTitles = Object.fromEntries(
   lessons.map((entry) => {
     const slug = docRoute(entry.id).split("/").filter(Boolean).pop() ?? "";
@@ -51,8 +46,10 @@ quizTitles.prediction = "预测输出";
   data-base={base}
   data-tracks={JSON.stringify(tracks)}
   data-algorithms={JSON.stringify(algorithmRoutes)}
+  data-bookmark-pages={JSON.stringify(bookmarkPages)}
   data-quiz-titles={JSON.stringify(quizTitles)}
 >
+  <p data-read-status role="status" hidden></p>
   <div class="stat-row" data-stat-row>
     <div class="stat">
       <span class="stat__value" data-stat="lessons">0</span>
@@ -92,7 +89,7 @@ quizTitles.prediction = "预测输出";
     </table>
   </details>
 
-  <h3 class="progress-panel__heading">各路径进度</h3>
+  <h2 class="progress-panel__heading">各路径进度</h2>
 
   <div class="track-progress" data-track-progress>
     {
@@ -119,7 +116,7 @@ quizTitles.prediction = "预测输出";
     </div>
   </div>
 
-  <h3 class="progress-panel__heading">我的收藏</h3>
+  <h2 class="progress-panel__heading">我的收藏</h2>
 
   <div id="bookmarks-container" data-bookmarks>
     <p class="empty-state" data-bookmarks-empty hidden>
@@ -128,35 +125,42 @@ quizTitles.prediction = "预测输出";
     <div class="bookmarks-grid" data-bookmarks-grid></div>
   </div>
 
-  <h3 class="progress-panel__heading">备份与恢复</h3>
+  <h2 class="progress-panel__heading">备份与恢复</h2>
 
   <div class="backup-row">
     <p class="backup-note">
-      进度只保存在当前设备的浏览器里。导出一份备份文件，换设备或清除缓存后可导入恢复；
-      导入会与现有进度合并，两边都不会丢失。
+      进度只保存在当前浏览器。备份包含课程、算法、收藏、测验和上次访问位置，不含单独保存的主动练习自检。
+      导入会合并有效记录；同一课或测验组取较新结果，历史按时间排列。当前浏览器已有的继续学习位置优先。
     </p>
     <div class="backup-actions">
       <button type="button" class="btn btn--sm" data-export>导出进度</button>
-      <label class="btn btn--sm backup-import">
-        导入进度
-        <input type="file" accept="application/json,.json" data-import hidden />
-      </label>
+      <button type="button" class="btn btn--sm backup-import" data-pick-backup>导入进度</button>
+      <input
+        type="file"
+        accept="application/json,.json"
+        data-import
+        aria-label="选择进度备份"
+        hidden
+      />
     </div>
     <p class="backup-status" data-import-status role="status" aria-live="polite"></p>
   </div>
 
   <details class="danger-zone">
     <summary>清除本地数据</summary>
-    <p>学习进度与收藏只保存在这台设备的浏览器里，不会上传。清除后无法恢复。</p>
+    <p>
+      只清除进度、收藏、测验记录和上次访问位置，不会清除主动练习自检。先导出一份备份，再决定是否清除。
+    </p>
     <button type="button" class="btn btn--sm" data-reset-step="idle">清除进度与收藏</button>
   </details>
 </section>
 
 <script>
   import {
-    getProgress,
-    setProgress,
-    clearProgress,
+    readProgressSnapshot,
+    trySaveProgress,
+    tryClearProgress,
+    type LearningProgress,
     mergeLearningProgress,
     parseProgressBlob,
     normPath,
@@ -173,18 +177,11 @@ quizTitles.prediction = "预测输出";
   const algorithmRoutes: string[] = JSON.parse(panel?.dataset.algorithms || "[]");
   const quizTitles: Record<string, string> = JSON.parse(panel?.dataset.quizTitles || "{}");
 
-  // 收藏存的是不带 base 的规范路径（与 SidebarProgress 匹配口径一致），
-  // 渲染成链接时必须补回子路径前缀，否则 /PyToTS_WEB/ 部署下点击会 404
-  function withBase(path: string): string {
-    if (!base || path === base || path.startsWith(base + "/")) return path;
-    return base + path;
-  }
+  // 收藏范围比课程统计更广。目录页和手册也可以恢复；旧页面下线时仍保留原记录。
+  const pages: [string, string][] = JSON.parse(panel?.dataset.bookmarkPages || "[]");
+  const catalog = new Map(pages.map(([route, title]) => [normPath(route), { route, title }]));
 
-  function completedSet(): Set<string> {
-    return new Set(getProgress().lessons.map((item) => normPath(item.path)));
-  }
-
-  function paintStats(done: Set<string>): void {
+  function paintStats(done: Set<string>, progress: LearningProgress): void {
     const root = document.querySelector<HTMLElement>("[data-progress-panel]");
     if (!root) return;
 
@@ -197,7 +194,6 @@ quizTitles.prediction = "预测输出";
       else if (lessonKeys.has(path)) lessonsDone += 1;
     });
 
-    const progress = getProgress();
     const quizzes = progress.quizzes.length;
     const avg = quizzes
       ? Math.round(progress.quizzes.reduce((sum, q) => sum + (q.percentage || 0), 0) / quizzes)
@@ -217,8 +213,7 @@ quizTitles.prediction = "预测输出";
     if (practiceCount) practiceCount.textContent = String(totalCorrect(getChecks()));
   }
 
-  function paintQuizHistory(): void {
-    const attempts = getProgress().quizAttempts;
+  function paintQuizHistory(attempts: LearningProgress["quizAttempts"]): void {
     const count = panel?.querySelector("[data-quiz-attempt-count]");
     if (count) count.textContent = String(attempts.length);
     const empty = panel?.querySelector<HTMLElement>("[data-quiz-history-empty]");
@@ -264,13 +259,12 @@ quizTitles.prediction = "预测输出";
     });
   }
 
-  function paintBookmarks(): void {
+  function paintBookmarks(marks: string[], completed: Set<string>): void {
     const grid = document.querySelector("[data-bookmarks-grid]");
     const emptyEl = document.querySelector<HTMLElement>("[data-bookmarks-empty]");
     if (!grid) return;
 
-    const marks = getProgress().bookmarks;
-    grid.innerHTML = "";
+    grid.replaceChildren();
 
     if (!marks.length) {
       if (emptyEl) emptyEl.hidden = false;
@@ -278,22 +272,20 @@ quizTitles.prediction = "预测输出";
     }
     if (emptyEl) emptyEl.hidden = true;
 
-    const completed = completedSet();
-
     marks.forEach((path) => {
-      const title = normPath(path).split("/").filter(Boolean).pop() || path;
+      const page = catalog.get(normPath(path));
       const done = completed.has(normPath(path));
-
-      const card = document.createElement("a");
+      // 只用构建时已知的地址生成链接。未知书签保持可读，不能因一条旧路径阻断整页。
+      const card = document.createElement(page ? "a" : "div");
       card.className = "bookmark-card";
-      card.href = withBase(path);
+      if (page) card.setAttribute("href", base + page.route);
 
       const head = document.createElement("div");
       head.className = "bookmark-header";
 
       const heading = document.createElement("span");
       heading.className = "bookmark-title";
-      heading.textContent = decodeURIComponent(title);
+      heading.textContent = page?.title ?? "旧版收藏（当前目录未收录）";
       head.appendChild(heading);
 
       if (done) {
@@ -314,11 +306,25 @@ quizTitles.prediction = "预测输出";
   }
 
   function paint(): void {
-    const done = completedSet();
-    paintStats(done);
+    // 一次重绘使用同一份快照，避免每个分区重复解析并排序全部作答记录。
+    const snapshot = readProgressSnapshot();
+    const warning = panel?.querySelector<HTMLElement>("[data-read-status]");
+    if (warning) {
+      warning.hidden = snapshot.status === "ready";
+      warning.textContent =
+        snapshot.status === "invalid"
+          ? "原有进度格式无法识别，已停止自动写入。请先导出原始记录，再决定是否清除。"
+          : snapshot.status === "unavailable"
+            ? "浏览器无法读取本地进度，暂时不能确认统计结果。"
+            : "";
+    }
+    if (snapshot.status !== "ready") return;
+    const progress = snapshot.value;
+    const done = new Set(progress.lessons.map((item) => normPath(item.path)));
+    paintStats(done, progress);
     paintTracks(done);
-    paintQuizHistory();
-    paintBookmarks();
+    paintQuizHistory(progress.quizAttempts);
+    paintBookmarks(progress.bookmarks, done);
   }
 
   // ---------- 备份与恢复：导出 JSON / 导入合并 ----------
@@ -329,18 +335,30 @@ quizTitles.prediction = "预测输出";
 
   const exportBtn = document.querySelector<HTMLButtonElement>("[data-export]");
   exportBtn?.addEventListener("click", () => {
-    const progress = getProgress();
-    const blob = new Blob([JSON.stringify(progress, null, 2)], { type: "application/json" });
+    const snapshot = readProgressSnapshot();
+    if (snapshot.status === "unavailable") {
+      setStatus("导出失败：无法读取本地进度。");
+      return;
+    }
+    const source =
+      snapshot.status === "ready" ? JSON.stringify(snapshot.value, null, 2) : snapshot.raw;
+    const blob = new Blob([source], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `pytots-progress-${new Date().toISOString().slice(0, 10)}.json`;
+    const prefix = snapshot.status === "ready" ? "pytots-progress" : "pytots-unreadable";
+    anchor.download = `${prefix}-${new Date().toISOString().slice(0, 10)}.json`;
     anchor.click();
-    URL.revokeObjectURL(url);
-    setStatus(`已导出 ${progress.lessons.length} 项进度与 ${progress.bookmarks.length} 条收藏。`);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setStatus(
+      snapshot.status === "ready"
+        ? `已请求导出 ${snapshot.value.lessons.length} 项进度与 ${snapshot.value.bookmarks.length} 条收藏。`
+        : "已请求导出原始记录。原文格式异常，不能直接作为有效备份导入。"
+    );
   });
 
   const importInput = document.querySelector<HTMLInputElement>("[data-import]");
+  panel?.querySelector("[data-pick-backup]")?.addEventListener("click", () => importInput?.click());
   importInput?.addEventListener("change", async () => {
     const file = importInput.files?.[0];
     if (!file) return;
@@ -350,14 +368,25 @@ quizTitles.prediction = "预测输出";
         setStatus("导入失败：文件不是有效的进度备份。");
         return;
       }
-      const merged = mergeLearningProgress(getProgress(), incoming);
-      setProgress(merged);
+      // 文件读取是异步的，合并前重新取一次本地状态，包含期间其他标签页的新进度。
+      const current = readProgressSnapshot();
+      if (current.status !== "ready") {
+        setStatus("导入失败：无法安全读取本地进度，原记录未覆盖。");
+        return;
+      }
+      const merged = mergeLearningProgress(current.value, incoming);
+      if (!trySaveProgress(merged)) {
+        setStatus("导入失败：浏览器未能保存进度。请检查站点存储权限或可用空间。");
+        return;
+      }
       setStatus(
         `导入成功：当前共 ${merged.lessons.length} 项进度、${merged.bookmarks.length} 条收藏。`
       );
-      importInput.value = "";
     } catch {
       setStatus("导入失败：文件无法读取。");
+    } finally {
+      // 失败后也允许重新选择同一份文件。
+      importInput.value = "";
     }
   });
 
@@ -377,11 +406,12 @@ quizTitles.prediction = "预测输出";
       }
 
       if (timer) clearTimeout(timer);
-      clearProgress();
+      const cleared = tryClearProgress();
       resetBtn.dataset.resetStep = "idle";
       resetBtn.textContent = "清除进度与收藏";
-      paint();
-      window.dispatchEvent(new CustomEvent("progress-updated"));
+      setStatus(
+        cleared ? "已清除进度与收藏，主动练习自检不变。" : "清除失败：请检查浏览器存储权限。"
+      );
     });
   }
 
@@ -392,8 +422,6 @@ quizTitles.prediction = "预测输出";
   schedule();
   window.addEventListener("progress-updated", schedule);
   window.addEventListener("practice-check-updated", schedule);
-  // Starlight 0.28 是 MPA 全页加载，astro:page-load 当前不会触发；保留监听以便未来升级视图过渡
-  document.addEventListener("astro:page-load", schedule);
 </script>
 
 <style>
@@ -455,7 +483,10 @@ quizTitles.prediction = "预测输出";
 
   .track-progress__row {
     display: grid;
-    grid-template-columns: 6rem 1fr 3.5rem;
+    /* 两侧文字列按内容取宽（max-content），中间进度条吃满剩余空间且不小于 6rem。
+       原来是 6rem 1fr 3.5rem：200% 文本缩放时 rem 列翻倍，1fr 被挤成 0px，
+       整条进度条消失。 */
+    grid-template-columns: max-content minmax(6rem, 1fr) max-content;
     align-items: center;
     gap: var(--space-4);
   }
@@ -518,8 +549,18 @@ quizTitles.prediction = "预测输出";
     gap: var(--space-3);
   }
 
-  .backup-import {
+  .backup-actions > button {
+    margin-block: 0;
     cursor: pointer;
+  }
+
+  /* 全局样式在窄屏把表格转成卡片，标题也要跟随，避免挤成单字竖排。 */
+  @media (max-width: 40rem) {
+    [data-quiz-history] caption {
+      display: block;
+      width: 100%;
+      margin-bottom: var(--space-2);
+    }
   }
 
   .backup-status {

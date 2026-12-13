@@ -90,8 +90,8 @@
           "button[data-value]"
         );
         if (!target) return;
+        // 成功后由同一条事件通知当前页和其他标签页；失败时保留原来的按钮状态。
         setCheck(id, target.dataset.value === "correct" ? "correct" : null);
-        paint();
       });
     });
 
@@ -99,7 +99,7 @@
   }
 
   initPracticeChecks();
-  document.addEventListener("astro:page-load", initPracticeChecks);
+  window.addEventListener("practice-check-updated", paint);
 </script>
 
 <style is:global>
@@ -133,7 +133,7 @@
     font: inherit;
     font-size: 0.75rem;
     padding: 0.125rem 0.625rem;
-    border: 1px solid var(--border-subtle, #d3d1c7);
+    border: 1px solid var(--border-control, #83878a);
     border-radius: 999px;
     background: var(--surface-raised, #fff);
     color: var(--text-strong, #2c2c2a);

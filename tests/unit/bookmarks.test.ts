@@ -52,13 +52,13 @@ describe("书签功能", () => {
 
     const panel = readFileSync("src/components/ProgressPanel.astro", "utf8");
     expect(panel).toMatch(/id="bookmarks-container"/);
-    // 存储键收敛在 progress-store 一处；面板必须经它读写，收藏数据才能互通
+    // 面板必须经 progress-store 读写，收藏数据才能互通
     expect(panel).toMatch(/from "\.\.\/lib\/progress-store"/);
   });
 
   it("进度面板用构建期 BASE_URL 生成链接，不依赖运行时从 script 推导", () => {
     // 此前由 public/bookmarks.js 在运行时读 currentScript 反推 base（子路径部署下脆弱）。
-    // 现在链接在构建时拼好，运行时无需推导。
+    // 现在页面目录和 base 来自构建期，运行时无需推导。
     const panel = readFileSync("src/components/ProgressPanel.astro", "utf8");
     expect(panel).toMatch(/import\.meta\.env\.BASE_URL/);
     expect(panel).not.toMatch(/currentScript/);
@@ -66,9 +66,11 @@ describe("书签功能", () => {
 
   it("收藏卡 href 拼接子路径 base（存储路径不带前缀，直接用会 404）", () => {
     const panel = readFileSync("src/components/ProgressPanel.astro", "utf8");
-    // base 由构建期写入 data-*，运行时读取后经 withBase 拼接
+    // 已收录的页面由目录提供规范路径；旧收藏未知时只展示文字。
     expect(panel).toMatch(/data-base=/);
-    expect(panel).toMatch(/card\.href = withBase\(path\)/);
+    expect(panel).toContain('document.createElement(page ? "a" : "div")');
+    expect(panel).toContain('if (page) card.setAttribute("href", base + page.route)');
+    expect(panel).not.toContain('card.setAttribute("href", path)');
     expect(panel).not.toMatch(/card\.href = path/);
   });
 
