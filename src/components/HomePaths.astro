@@ -101,7 +101,6 @@ const total = rows.reduce((sum, row) => sum + row.lessons, 0);
 
   schedule();
   window.addEventListener("progress-updated", schedule);
-  document.addEventListener("astro:page-load", schedule);
 </script>
 
 <style>

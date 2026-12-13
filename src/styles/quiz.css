@@ -38,12 +38,14 @@
   margin-bottom: var(--space-6);
 }
 
-.question-text {
-  font-size: 1rem;
-  font-weight: 500;
+/* 题干正文：quiz-ui 直接生成 <p>，不走专用类名 */
+.quiz-question p {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-normal);
   color: var(--text-default);
-  margin-bottom: var(--space-4);
-  line-height: 1.6;
+  text-wrap: pretty;
 }
 
 .quiz-options {
@@ -57,7 +59,7 @@
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-4);
-  border: 2px solid var(--border-subtle);
+  border: 2px solid var(--border-control);
   border-radius: var(--radius-md);
   background: var(--surface-page);
   color: var(--text-default);
@@ -65,7 +67,9 @@
   text-align: left;
   font-family: inherit;
   font-size: 0.875rem;
-  transition: all var(--duration-fast) var(--ease-out-quart);
+  transition:
+    border-color var(--duration-fast) var(--ease-out-quart),
+    background-color var(--duration-fast) var(--ease-out-quart);
   min-height: 44px;
 }
 
@@ -89,9 +93,17 @@
   background: var(--danger-quiet);
 }
 
+/* 已作答后整组选项不可再点。历史实现用 opacity: .7 表达"禁用"，
+   但那会把选项文字对比度压到 3.91:1（低于 4.5:1）。改为只换颜色，
+   不降整块不透明度。 */
 .quiz-option[aria-disabled="true"] {
   cursor: not-allowed;
-  opacity: 0.7;
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.quiz-option[aria-disabled="true"] .option-text {
+  color: var(--text-muted);
 }
 
 .quiz-option .option-indicator {
@@ -104,7 +116,10 @@
   flex-shrink: 0;
   font-size: 0.75rem;
   font-weight: 600;
-  transition: all var(--duration-fast) var(--ease-out-quart);
+  transition:
+    border-color var(--duration-fast) var(--ease-out-quart),
+    background-color var(--duration-fast) var(--ease-out-quart),
+    color var(--duration-fast) var(--ease-out-quart);
 }
 
 .quiz-option.selected .option-indicator {
@@ -175,14 +190,17 @@
 
 .quiz-action-btn {
   padding: var(--space-2) var(--space-6);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
   color: var(--text-default);
   cursor: pointer;
   font-size: 0.875rem;
   font-weight: 500;
-  transition: all var(--duration-fast) var(--ease-out-quart);
+  transition:
+    border-color var(--duration-fast) var(--ease-out-quart),
+    background-color var(--duration-fast) var(--ease-out-quart),
+    color var(--duration-fast) var(--ease-out-quart);
   min-height: 44px;
 }
 
@@ -203,22 +221,68 @@
   color: var(--neutral-0);
 }
 
-.quiz-results {
+/* ---------- 结果页 ----------
+   类名必须与 lib/quiz-ui.ts 动态生成的标记一致。历史上这里定义的是
+   .quiz-results / .results-score / .results-message，而代码产出的是
+   .quiz-result / .quiz-result-score /…，两边对不上，结果页一直裸奔。 */
+.quiz-result {
+  padding: var(--space-6) 0;
   text-align: center;
-  padding: var(--space-8);
 }
 
-.results-score {
-  font-size: 3rem;
-  font-weight: 700;
+.quiz-result-header {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  color: var(--text-strong);
+}
+
+.quiz-result-score {
+  font-family: var(--font-display);
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-tight);
   color: var(--accent);
-  margin-bottom: var(--space-4);
 }
 
-.results-message {
-  font-size: 1.125rem;
+.quiz-result-percentage {
+  margin-top: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.quiz-result-message {
+  margin: var(--space-5) 0 var(--space-6);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
   color: var(--text-default);
-  margin-bottom: var(--space-6);
+  text-wrap: pretty;
+}
+
+.quiz-restart-btn {
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-6);
+  border: 1px solid var(--text-strong);
+  border-radius: var(--radius-md);
+  background: var(--text-strong);
+  color: var(--surface-page);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out-quart),
+    border-color var(--duration-fast) var(--ease-out-quart);
+}
+
+.quiz-restart-btn:hover {
+  background: var(--lang-ts);
+  border-color: var(--lang-ts);
+  color: var(--neutral-0);
 }
 
 @media (max-width: 768px) {
@@ -237,11 +301,13 @@
   }
 }
 
+/* 只降级空间位移类过渡（题干选项高亮保留颜色过渡），不再全局 0.01ms */
 @media (prefers-reduced-motion: reduce) {
   .quiz-option,
   .quiz-action-btn,
-  .quiz-option .option-indicator {
-    transition: none;
+  .quiz-option .option-indicator,
+  .quiz-restart-btn {
+    transition-duration: 1ms;
   }
 }
 

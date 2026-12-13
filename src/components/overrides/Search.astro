@@ -12,7 +12,18 @@
 ---
 
 <site-search>
-  <button data-open-modal disabled aria-label="搜索" aria-keyshortcuts="Control+K" type="button">
+  <!-- 无障碍名称必须包含可见文本：按钮上同时有「搜索」与「Ctrl+K」两段可见文字，
+       aria-label 只写「搜索」会被判为 label-content-name-mismatch（WCAG 2.5.3）。
+       快捷键在 Apple 设备上由下方内联脚本改成 ⌘，aria-label 一并同步。 -->
+  <button
+    data-open-modal
+    disabled
+    aria-label="搜索 Ctrl+K"
+    aria-keyshortcuts="Control+K"
+    commandfor="site-search-dialog"
+    command="show-modal"
+    type="button"
+  >
     <svg
       class="search-icon"
       viewBox="0 0 24 24"
@@ -26,14 +37,23 @@
       <path d="m20 20-3.5-3.5"></path>
     </svg>
     <span class="search-open-label" aria-hidden="true">搜索</span>
-    <kbd class="search-open-kbd" style="display: none;">
-      <kbd>Ctrl</kbd><kbd>K</kbd>
-    </kbd>
+    <!-- 两个键帽之间必须留出真实空格：axe 计算可见文本时按文本节点拼接，
+         紧邻的 <kbd>Ctrl</kbd><kbd>K</kbd> 会被并成一个词 "CtrlK"，
+         与 aria-label 里的 "Ctrl+K" 对不上，仍会判 label-content-name-mismatch。 -->
+    <kbd class="search-open-kbd" style="display: none;" aria-hidden="true"
+      ><kbd>Ctrl</kbd> <kbd>K</kbd></kbd
+    >
   </button>
 
-  <dialog class="search-dialog" aria-label="搜索">
+  <dialog class="search-dialog" id="site-search-dialog" aria-label="搜索" closedby="any">
     <div class="search-frame">
-      <button type="button" data-close-modal class="search-cancel">取消</button>
+      <button
+        type="button"
+        data-close-modal
+        class="search-cancel"
+        commandfor="site-search-dialog"
+        command="close">取消</button
+      >
 
       <div class="search-box">
         <svg
@@ -91,6 +111,7 @@
     if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
       platformKey.textContent = "⌘";
       openBtn.setAttribute("aria-keyshortcuts", "Meta+K");
+      openBtn.setAttribute("aria-label", "搜索 ⌘K");
     }
     shortcut.style.display = "";
   })();
@@ -135,31 +156,54 @@
 
     connectedCallback() {
       const openBtn = this.querySelector<HTMLButtonElement>("button[data-open-modal]");
-      const closeBtn = this.querySelector<HTMLButtonElement>("button[data-close-modal]");
       this.dialog = this.querySelector("dialog")!;
       this.input = this.querySelector<HTMLInputElement>("[data-search-input]")!;
       this.status = this.querySelector<HTMLElement>("[data-search-status]")!;
       this.resultsRoot = this.querySelector<HTMLElement>("[data-search-results]")!;
       this.chipsRoot = this.querySelector<HTMLElement>("[data-search-chips]")!;
 
-      openBtn?.addEventListener("click", () => this.open());
-      closeBtn?.addEventListener("click", () => this.dialog.close());
       if (openBtn) openBtn.disabled = false;
 
-      this.dialog.addEventListener("close", () => {
-        document.body.removeAttribute("data-search-modal-open");
+      // Invoker Commands（commandfor + command="show-modal"）是当前浏览器才支持的新特性
+      // （Chrome 135 / Firefox 144 / Safari 26.2 起）。缺失时退回一次 click 监听，
+      // 行为保持不变；有原生支持时不挂监听，避免同一次点击开两次对话框。
+      if (!("commandForElement" in HTMLButtonElement.prototype)) {
+        openBtn?.addEventListener("click", () => this.open());
+      }
+
+      // 打开后把焦点放进输入框。用 dialog 的 toggle 事件统一处理：
+      // 声明式打开（command）与脚本打开（Ctrl/⌘+K）都会触发，不必各写一遍。
+      this.dialog.addEventListener("toggle", (event) => {
+        if (event.newState === "open") this.input.focus();
       });
+
+      // 背景滚动改由 CSS 承担：
+      //   dialog:modal { overscroll-behavior: contain }
+      //   dialog::backdrop { overflow: hidden; overscroll-behavior: contain }
+      // 不再给 body 挂 overflow:hidden —— 那会移除根滚动条、造成横向位移，
+      // 还会连带影响 sticky 元素（dialog 指南明确禁止）。
+      // 点遮罩关闭交给 closedby="any"；Esc 由下面的 keydown 兜住
+      // （<input type=search> 会先消费 Esc，原生取消行为拿不到事件）。
+
       // Esc 必须显式处理：<input type="search"> 会先消费 Esc 清空输入，
       // dialog 的原生取消行为拿不到事件，模态就关不掉
       this.dialog.addEventListener("keydown", (e) => {
         if (e.key === "Escape") this.dialog.close();
       });
-      this.dialog.addEventListener("click", (event) => {
-        const target = event.target as Node | null;
-        if (target && !this.dialog.querySelector(".search-frame")?.contains(target)) {
-          this.dialog.close();
-        }
-      });
+      // closedby="any" 覆盖了「点遮罩关闭」；Safari 尚无 closedby，
+      // 这里保留几何判定作为回退（点 dialog 自身 = 点在遮罩或 padding 上）。
+      if (!("closedBy" in HTMLDialogElement.prototype)) {
+        this.dialog.addEventListener("click", (event) => {
+          if (event.target !== this.dialog) return;
+          const r = this.dialog.getBoundingClientRect();
+          const inside =
+            event.clientX >= r.left &&
+            event.clientX <= r.right &&
+            event.clientY >= r.top &&
+            event.clientY <= r.bottom;
+          if (!inside) this.dialog.close();
+        });
+      }
 
       window.addEventListener("keydown", (e) => {
         if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -244,9 +288,9 @@
     }
 
     private open(): void {
-      this.dialog.showModal();
-      document.body.setAttribute("data-search-modal-open", "");
-      this.input.focus();
+      // 由 command="show-modal"（按钮）或 Ctrl/⌘+K（键盘）触发。
+      // 焦点在 toggle 事件里统一处理，这里只负责把对话框打开。
+      if (!this.dialog.open) this.dialog.showModal();
     }
 
     private async runSearch(): Promise<void> {
@@ -470,6 +514,10 @@
     background: var(--surface-raised);
     color: var(--text-default);
     box-shadow: none;
+    /* 模态时拦住滚动链：没有这两条，滚轮/触摸在遮罩上或对话框滚到底后
+       会把滚动传给背后的页面。ONLY 用 CSS 处理，不再给 body 挂 overflow。 */
+    overscroll-behavior: contain;
+    contain: layout style paint;
   }
 
   .search-dialog[open] {
@@ -478,6 +526,9 @@
 
   .search-dialog::backdrop {
     background: oklch(20% 0.02 240 / 0.45);
+    /* ::backdrop 默认 overflow: visible，不是滚动容器，overscroll-behavior 会被忽略 */
+    overflow: hidden;
+    overscroll-behavior: contain;
   }
 
   .search-frame {
@@ -531,15 +582,18 @@
     align-items: center;
     gap: var(--space-2);
     padding: 0 var(--space-3);
-    border: 1px solid var(--border-default);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-lg);
     background: var(--surface-page);
     transition: border-color var(--duration-fast) var(--ease-out-quart);
   }
 
+  /* 输入框关掉原生 outline 后必须给出等价指示（≥3:1）。
+     这里用整块的 accent 描边 + outline-offset，比原来的 1px 边框变色显眼得多。 */
   .search-box:focus-within {
-    border-color: var(--text-strong);
-    box-shadow: none;
+    border-color: var(--accent);
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
 
   .search-box__icon {
@@ -576,7 +630,7 @@
     gap: 0.35em;
     min-height: 2rem;
     padding: 0 var(--space-3);
-    border: 1px solid var(--border-subtle);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-pill);
     background: var(--surface-page);
     color: var(--text-muted);
@@ -731,9 +785,5 @@
     font-size: var(--text-xs);
     line-height: var(--leading-snug);
     color: var(--text-muted);
-  }
-
-  [data-search-modal-open] {
-    overflow: hidden;
   }
 </style>

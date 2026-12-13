@@ -183,13 +183,16 @@ const exits = [
       }
       .exits a {
         color: var(--ink);
-        border-bottom: 1px solid var(--border);
+        /* 用原生下划线而不是 border-bottom：404 没有站点 CSS，
+           这里也要避免 border 把行盒撑开、换行时下划线错位。 */
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+        text-decoration-color: var(--border);
+        text-underline-offset: 2px;
         padding: 0.125rem 0.5rem;
-        text-decoration: none;
       }
       .exits a:hover {
-        text-decoration: underline;
-        text-underline-offset: 2px;
+        text-decoration-thickness: 2px;
       }
     </style>
   </head>

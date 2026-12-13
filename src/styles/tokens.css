@@ -175,6 +175,11 @@
   --border-default: var(--neutral-300);
   --border-strong: var(--neutral-400);
 
+  /* 交互控件的边界（输入框、按钮、选项卡）需要 ≥3:1（WCAG 1.4.11）。
+     --border-default 只有 1.45:1，做分隔线没问题，做控件边界看不见。
+     单独给一个更深的中性色，实测对 page 3.75 / raised 4.08 / sunken 3.41。 */
+  --border-control: oklch(58% 0.007 150);
+
   --text-strong: var(--neutral-850);
   --text-default: var(--neutral-700);
   --text-muted: var(--neutral-600);
@@ -206,6 +211,14 @@
 
 /* ---------- 2. Semantics · 暗色 ---------- */
 
+/* 已知限制：Starlight 在构建期把 data-theme="dark" 硬写进 HTML，只有脚本
+   会按用户偏好改写它，所以禁用 JS 时站点停在暗色（本文件上方另加了
+   <meta name="color-scheme"> 让 UA 控件跟随系统，但页面语义色仍走暗色块）。
+   试过的方案是给暗色块加 data-theme-ready 门槛、无脚本时回落亮色——已撤回：
+   Expressive Code 的语法配色按 [data-theme='dark'] 取深色，回落之后会变成
+   浅底浅字，代码块不可读，比现状更糟。要彻底修需要覆盖 Starlight 的
+   Page.astro（不在可覆盖清单内），或把语义令牌整体改成 light-dark()，
+   都会牵动 404 页的令牌抽取，留作单独任务。 */
 [data-theme="dark"] {
   color-scheme: dark;
 
@@ -219,6 +232,10 @@
   --border-subtle: oklch(31% 0.008 240);
   --border-default: oklch(36% 0.01 240);
   --border-strong: oklch(44% 0.012 240);
+
+  /* 控件边界：暗色下 --border-default 对 page 只有 1.48:1，同样不可见。
+     实测对 page 4.18 / raised 3.85 / sunken 3.49。 */
+  --border-control: oklch(56% 0.008 240);
 
   --text-strong: oklch(95.5% 0.004 200);
   --text-default: oklch(83% 0.006 220);
@@ -283,22 +300,25 @@
   --sl-color-accent-low: var(--accent-quiet);
   --sl-color-accent-high: var(--accent-border);
   --sl-color-text-accent: var(--accent);
+  --sl-color-text: var(--text-default);
   --sl-color-hairline: var(--border-subtle);
   --sl-color-hairline-shade: var(--border-default);
   --sl-color-hairline-light: var(--surface-sunken);
   --sl-color-banner-text: var(--neutral-25);
 
+  /* Aside 的标题/正文色：不桥接时 Starlight 会退回它自带的紫/蓝/橙/红，
+     与纸面主题（钴蓝 + 暖金）冲突，:::tip 标题实测是品紫 rgb(102,8,145)。
+     各类型的具体取值在 components.css 的 .starlight-aside--* 里按品牌色重设。 */
+  --sl-color-asides-text-accent: var(--accent);
+  --sl-color-asides-border: var(--border-strong);
+
   --sl-font: var(--font-sans);
   --sl-font-mono: var(--font-mono);
 
-  /* 语法高亮：亮色 · 纸面双色 */
-  --sl-color-syntax-comment: var(--text-faint);
-  --sl-color-syntax-keyword: var(--ts-ink);
-  --sl-color-syntax-string: var(--success-ink);
-  --sl-color-syntax-number: var(--py-ink);
-  --sl-color-syntax-function: var(--text-strong);
-  --sl-color-syntax-constant: var(--danger-ink);
-  --sl-color-syntax-special: var(--py-ink);
+  /* 代码配色改由 Expressive Code 的 --ec-* 负责：Starlight 0.42 已不再消费
+     --sl-color-syntax-*，继续桥接是死代码（实测 var() 消费次数为 0）。
+     这里只补 Expressive Code 会读的两个字体令牌，保证代码块与正文字体同源。 */
+  --sl-text-code: var(--text-sm);
 
   --sl-text-xs: var(--text-xs);
   --sl-text-sm: var(--text-sm);
@@ -310,14 +330,4 @@
   --sl-text-4xl: var(--text-3xl);
   --sl-text-5xl: var(--text-4xl);
   --sl-line-height-headings: var(--leading-tight);
-}
-
-[data-theme="dark"] {
-  --sl-color-syntax-comment: var(--text-faint);
-  --sl-color-syntax-keyword: var(--ts-ink-soft);
-  --sl-color-syntax-string: oklch(78% 0.1 155);
-  --sl-color-syntax-number: var(--py-ink-soft);
-  --sl-color-syntax-function: var(--text-strong);
-  --sl-color-syntax-constant: oklch(74% 0.12 30);
-  --sl-color-syntax-special: var(--py-ink-soft);
 }

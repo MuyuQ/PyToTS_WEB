@@ -9,6 +9,15 @@
   box-sizing: border-box;
 }
 
+/* [hidden] 只靠 UA 样式表的 display:none 生效，任何作者 display 声明都会盖掉它。
+   本站两处踩坑：Starlight 给 .sl-markdown-content table 设了 display:block，
+   算法索引的窄屏媒体查询又给 tr/td 设了 display:block —— 结果是
+   row.hidden = true 的题目照样渲染、空态下的作答记录表照常显示。
+   这里把隐藏语义钉死，组件不必再各自打补丁。 */
+[hidden] {
+  display: none !important;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
@@ -137,27 +146,30 @@ hr {
 }
 
 * {
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-default) transparent;
+  scrollbar-color: var(--border-control) transparent;
 }
 
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
+/* 旧 WebKit 回退要包在 @supports not 里：现代浏览器同时支持标准属性与
+   ::-webkit-scrollbar 时，两套机制会互相打架（macOS 上尤其明显）。 */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
 
-::-webkit-scrollbar-thumb {
-  background: var(--border-default);
-  border-radius: var(--radius-pill);
-  border: 3px solid var(--surface-page);
-}
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-control);
+    border-radius: var(--radius-pill);
+    border: 3px solid var(--surface-page);
+  }
 
-::-webkit-scrollbar-thumb:hover {
-  background: var(--border-strong);
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--border-strong);
+  }
 }
 
 /* ---------- 工具类 ---------- */
@@ -174,8 +186,11 @@ hr {
   border: 0;
 }
 
-/* ---------- 动效降级 ---------- */
-
+/* ---------- 动效降级 ----------
+   不全局压到 0.01ms：那会让"本该有起止状态"的动画瞬间跳变，反而更刺眼，
+   而且会把颜色过渡这类无害动画一起掐掉。只处理这里真正存在的两类：
+   1) 空间位移（hover 时的 translate）—— 直接去掉；
+   2) 滚动行为 —— 改回即时。 */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -186,6 +201,29 @@ hr {
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  }
+
+  /* 只降级位移动画，保留颜色/边框等非运动过渡。
+     箭头位移都发生在伪元素或 __arrow 元素上，父级规则管不到，
+     必须逐个点名。组件内部各自写过的 reduce 块与此等价，保留不影响结果。 */
+  .btn,
+  .card,
+  .continue-card,
+  .route,
+  .path-row,
+  .algo-peers__list a,
+  .pagination-links a,
+  .continue-card__arrow,
+  .route__arrow,
+  .path-row__arrow,
+  .howto__arrow,
+  .algo-peers__arrow,
+  .pagination-arrow {
+    transition-duration: 0.01ms;
+  }
+
+  .card .body a::after,
+  .sl-markdown-content .card a:not(.btn)::after {
+    transition: none;
   }
 }

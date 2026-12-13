@@ -60,6 +60,17 @@
   margin-top: var(--space-8);
 }
 
+/* Starlight 的锚点图标按标题外层字号计算，V2 覆盖标题字号后图标会异常放大；
+   固定为 0.875rem，保持标题后的链接钩子克制可见。 */
+.sl-markdown-content .sl-heading-wrapper {
+  --sl-anchor-icon-size: 0.875rem;
+  --sl-anchor-icon-gap: 0.3rem;
+}
+
+.sl-markdown-content .sl-anchor-icon > svg {
+  transform: none;
+}
+
 /* 相邻标题与段落收紧，避免"标题离上段太远、离下段太近" */
 .sl-markdown-content h2 + p,
 .sl-markdown-content h3 + p,
@@ -109,18 +120,23 @@
   color: var(--text-strong);
 }
 
-.sl-markdown-content a {
+/* 正文链接：用原生 text-decoration 而不是 border-bottom 模拟下划线。
+   border 会参与盒模型、跟着行盒而不是字形走，链接换行时下划线位置会错，
+   还会把行高撑开一点。text-decoration 跟随文本、不占盒模型。 */
+.sl-markdown-content a:not(.sl-anchor-link) {
   color: var(--text-strong);
-  text-decoration: none;
-  border-bottom: 1px solid var(--border-strong);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 0.2em;
   transition:
     color var(--duration-fast) var(--ease-out-quart),
-    border-color var(--duration-fast) var(--ease-out-quart);
+    text-decoration-color var(--duration-fast) var(--ease-out-quart);
 }
 
-.sl-markdown-content a:hover {
+.sl-markdown-content a:not(.sl-anchor-link):hover {
   color: var(--lang-ts);
-  border-bottom-color: var(--lang-ts);
+  text-decoration-color: var(--lang-ts);
 }
 
 /* 外链加一个不打扰的标记 */
@@ -373,19 +389,31 @@ mobile-starlight-toc a[aria-current="true"] {
   text-transform: none;
 }
 
+/* 提示块按类型重设文字与边框色。
+   Starlight 每种 aside 都用「--sl-color-asides-text-accent + 对应的 -low 背景」
+   表达类型，默认值是一套紫/蓝/橙/红。这里统一改成本站的语言/语义色，
+   标题与正文都跟着走（.starlight-aside__content a 也读同一个变量）。 */
 .starlight-aside--note {
+  --sl-color-asides-text-accent: var(--lang-ts);
+  --sl-color-asides-border: var(--lang-ts);
   border-inline-start-color: var(--lang-ts);
 }
 
 .starlight-aside--tip {
+  --sl-color-asides-text-accent: var(--success);
+  --sl-color-asides-border: var(--success);
   border-inline-start-color: var(--success);
 }
 
 .starlight-aside--caution {
+  --sl-color-asides-text-accent: var(--warning);
+  --sl-color-asides-border: var(--warning);
   border-inline-start-color: var(--warning);
 }
 
 .starlight-aside--danger {
+  --sl-color-asides-text-accent: var(--danger);
+  --sl-color-asides-border: var(--danger);
   border-inline-start-color: var(--danger);
 }
 
@@ -423,8 +451,13 @@ mobile-starlight-toc a[aria-current="true"] {
   .sl-markdown-content h3 {
     display: inline-block;
     max-width: 13em;
+    margin-block: 0;
     font-size: var(--text-lg);
     vertical-align: top;
+  }
+
+  .sl-markdown-content .sl-anchor-icon > svg {
+    transform: translateY(-0.4em);
   }
 }
 

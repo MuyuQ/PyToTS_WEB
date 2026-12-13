@@ -66,8 +66,9 @@ const countBy = (d: string) => algorithms.filter((a) => a.difficulty === d).leng
     </label>
   </div>
 
-  <div class="algo-index__table-wrap">
+  <div class="algo-index__table-wrap" tabindex="0" role="region" aria-label="算法题库列表">
     <table>
+      <caption class="sr-only">算法题库：共 {algorithms.length} 道题，可按难度筛选或检索</caption>
       <thead>
         <tr>
           <th scope="col">题目</th>
@@ -135,7 +136,7 @@ const countBy = (d: string) => algorithms.filter((a) => a.difficulty === d).leng
     align-items: center;
     gap: 0.35em;
     min-height: 2.25rem;
-    border: 1px solid var(--border-subtle);
+    border: 1px solid var(--border-control);
     background: var(--surface-page);
     color: var(--text-muted);
     border-radius: var(--radius-pill);
@@ -165,9 +166,15 @@ const countBy = (d: string) => algorithms.filter((a) => a.difficulty === d).leng
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
-    opacity: 0.65;
-    font-weight: 400;
+    /* 之前用 opacity: .65 表达"次要"，把数字压到 2.65–2.96:1（需 4.5:1）。
+       改为显式取色：默认 muted、激活态取 accent-ink。 */
+    color: var(--text-muted);
+    font-weight: var(--weight-normal);
     margin-left: 0.125rem;
+  }
+
+  .filter-btn.is-active .filter-count {
+    color: var(--accent-ink);
   }
 
   .algo-index__search {
@@ -179,7 +186,7 @@ const countBy = (d: string) => algorithms.filter((a) => a.difficulty === d).leng
     min-height: 2.25rem;
     width: 14rem;
     max-width: 100%;
-    border: 1px solid var(--border-subtle);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
     background: var(--surface-page);
     color: var(--text-strong);
@@ -408,7 +415,6 @@ const countBy = (d: string) => algorithms.filter((a) => a.difficulty === d).leng
     search?.addEventListener("input", apply);
   }
 
-  document.addEventListener("astro:page-load", initAlgoIndex);
   if (document.readyState !== "loading") {
     initAlgoIndex();
   }
