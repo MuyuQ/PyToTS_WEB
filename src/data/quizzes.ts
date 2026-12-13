@@ -20,7 +20,8 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
         {
           text: "List<number>",
           correct: false,
-          explanation: "这是 Python 的写法，不是 TypeScript",
+          explanation:
+            "Python 可写 list[int]。TypeScript 没有内置的 List 泛型，可用 Array<number>。",
         },
         {
           text: "int[]",
@@ -41,7 +42,8 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
         {
           text: "name: string | None",
           correct: false,
-          explanation: "这是错误的语法，应该使用联合类型 string | undefined",
+          explanation:
+            "TypeScript 没有内置的 None。name: string | undefined 仍要传参，而 name?: string 允许省略参数。",
         },
         { text: "name = None", correct: false, explanation: "这是 Python 的写法" },
         {
@@ -99,27 +101,31 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
       ],
     },
     {
-      question: "Python 的 `dict[str, int]` 在 TypeScript 中如何表示？",
+      question:
+        "将 Python 的 `dict[str, int]` 作为普通 JSON 对象传输。要用任意字符串作键，值为安全范围内的整数，下列哪种类型能描述这些键和数值？",
       options: [
         {
           text: "Record<string, number>",
           correct: true,
-          explanation: "Record<K, V> 表示键值对映射",
+          explanation:
+            "Record<string, number> 描述普通对象的字符串键和数值。它不校验运行时数据，也不保证数值一定是整数。",
         },
         {
           text: "Map<string, number>",
           correct: false,
-          explanation: "Map 也可以，但 Record 更常用",
+          explanation:
+            "Map 是另一种运行时容器。字符串键的 Map 可先用 Object.fromEntries 转成普通对象，再按约定传输。",
         },
         {
           text: "{string: number}",
           correct: false,
-          explanation: "这是对象字面量类型，不是 Record",
+          explanation:
+            "这声明了一个名为 string 的必填属性。任意字符串索引应写成 { [key: string]: number }。",
         },
         {
           text: "Dictionary<string, number>",
           correct: false,
-          explanation: "TypeScript 没有 Dictionary 类型",
+          explanation: "这里没有自定义 Dictionary，TypeScript 也没有同名内置泛型。",
         },
       ],
     },
@@ -245,7 +251,8 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
         {
           text: "Promise.all(tasks)",
           correct: true,
-          explanation: "Promise.all 等待所有 Promise 完成",
+          explanation:
+            "全部成功时，结果按传入顺序排列；第一个拒绝就会让整体拒绝，规则本身不会取消其他任务。",
         },
         { text: "Promise.race(tasks)", correct: false, explanation: "race 返回最快完成的那个" },
         {
@@ -572,27 +579,30 @@ export const QUIZZES: Record<string, QuizQuestion[]> = {
       ],
     },
     {
-      question: "Python 的 dict[str, int] 对应 TypeScript 的？",
+      question:
+        "计数函数返回普通对象，可用 counts[word] 读取某个字符串键对应的数值。哪个类型符合这个返回约定？",
       options: [
         {
           text: "Record<string, number>",
           correct: true,
-          explanation: "Record<K, V> 表示键值对映射",
+          explanation:
+            "Record<string, number> 描述普通对象的字符串键和数值。它不校验运行时数据，也不保证数值一定是整数。",
         },
         {
           text: "Map<string, number>",
           correct: false,
-          explanation: "Map 是运行时对象，不是纯类型",
+          explanation:
+            "Map<string, number> 的类型有效，但实例用 counts.get(word) 取值，不符合题目的下标访问约定。",
         },
         {
           text: "{string: number}",
           correct: false,
-          explanation: "语法错误，对象类型用 Record 或索引签名",
+          explanation: "语法合法，但要求有一个名为 string 的字段，不能据此用任意字符串访问。",
         },
         {
           text: "Dictionary<string, number>",
           correct: false,
-          explanation: "TypeScript 没有 Dictionary 类型",
+          explanation: "这里没有自定义 Dictionary，TypeScript 也没有同名内置泛型。",
         },
       ],
     },

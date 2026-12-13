@@ -28,7 +28,7 @@ import CodeCompare from "../../../components/CodeCompare.astro";
 ```text
 输入：head = [1, 2]
 输出：[2, 1]
-解释：两节点互指，原头节点的 next 置空
+解释：节点 2 指向节点 1，节点 1 的 next 置空
 ```
 
 **约束条件**
@@ -207,21 +207,28 @@ def reverse_list_brute(head):
 指针逻辑逐行对应，差异在空值表达与命名习惯上：
 
 <CodeCompare
-  py={`# 空值与暂存：None + snake_case
-prev = None
-next_temp = curr.next
-while curr:`}
-  ts={`// 空值与暂存：null + camelCase
-let prev: ListNode | null = null;
-const nextTemp = curr.next;
-while (curr !== null) {`}
+  py={`prev = None
+curr = head
+while curr:
+    next_temp = curr.next
+    curr.next = prev
+    prev = curr
+    curr = next_temp`}
+  ts={`let prev: ListNode | null = null;
+let curr = head;
+while (curr !== null) {
+  const nextTemp: ListNode | null = curr.next;
+  curr.next = prev;
+  prev = curr;
+  curr = nextTemp;
+}`}
 />
 
 | 关注点   | Python                                | TypeScript                                    |
 | -------- | ------------------------------------- | --------------------------------------------- |
 | 空指针   | `None`                                | `null`，类型需显式 `ListNode \| null`         |
 | 循环条件 | `while curr:` 依赖真值测试            | `while (curr !== null)` 显式比较              |
-| 暂存命名 | `next_temp`（下划线）                 | `nextTemp`（驼峰），同为 `const` 不可变       |
+| 暂存命名 | `next_temp`（下划线）                 | `nextTemp`（驼峰），本轮不能重新赋值          |
 | 节点定义 | `__init__` 构造，`next` 默认为 `None` | `constructor` 构造，需处理 `undefined` 默认值 |
 | 类型注解 | `ListNode \| None`，运行时不检查      | `ListNode \| null`，编译期检查                |
 | 辅助函数 | `create_list` / `print_list`          | `createList` / `printList`，函数名随语言习惯  |

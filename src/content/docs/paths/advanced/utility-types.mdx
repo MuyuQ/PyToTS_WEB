@@ -597,7 +597,7 @@ type DeepPartial<T> = {
 };
 ```
 
-#### 2. Pick/Omit 的键必须是联合类型
+#### 2. 区分具体键名和宽泛的 string
 
 ```typescript
 interface User {
@@ -605,8 +605,9 @@ interface User {
   name: string;
 }
 
-// ✗ 错误：字符串不能直接用
-type Wrong = Pick<User, "id">; // 实际上这可以工作
+// 单个有效键即可，不要求多个键
+type IdOnly = Pick<User, "id">;
+// Pick<User, string> 则会报错：并非所有字符串都是 User 的键。
 
 // 但动态使用时要注意
 const keys = ["id", "name"] as const;
@@ -744,6 +745,19 @@ const result = mergeExact(defaults, overrides);
 ```
 
 **为什么这么写**：`T & U` 是交叉类型，同名属性会变成 `T[K] & U[K]`，常常直接是 `never`；`Omit<T, keyof U> & U` 先把被覆盖的键从 `T` 剔除，再拼上 `U`，才能表达「后者覆盖前者」。运行时 `{ ...defaults, ...overrides }` 本来就是后者覆盖，类型层面要手动对齐这个语义。
+
+</details>
+
+## 迁移实验
+
+订单内部对象含编号、金额和内部备注。把完整对象赋给 `Pick<Order, "id" | "cents">` 类型的变量，再序列化，就能隐藏备注吗？
+
+<details>
+<summary>核对结果和理由</summary>
+
+不能。类型只是限制当前代码能读取的字段，变量仍引用原对象。真正生成对外结果要构造新值，例如 `const view = { id: order.id, cents: order.cents }`。
+
+**换个条件：** 检查 `Object.keys(view)` 和序列化文本。即使以后原对象新增字段，对外结果也应只包含约定的两个键。
 
 </details>
 

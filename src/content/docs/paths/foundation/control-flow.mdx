@@ -12,25 +12,9 @@ sidebar:
   order: 3
 ---
 
-## 为什么这个很重要
+## 先把“没有”和“为零”分开
 
-你在 Python 里写了多年的 `elif`，转到 TypeScript 后顺手敲了：
-
-```typescript
-if (score >= 90) {
-  grade = "A";
-} elif (score >= 80) {  // ❌ 编译器报错！
-  grade = "B";
-}
-```
-
-编译器冷冷地告诉你：`Unexpected keyword 'elif'`。
-
-或者更隐蔽的问题：你在 `switch` 语句里忘了 `break`，结果一个 case 穿透到另一个，订单状态判断全乱套了。
-
-控制流是编程的基础，但 Python 和 TypeScript 的"风格"差异很大。Python 像是走简约路线的北欧设计，TypeScript 更像功能齐全的瑞士军刀。理解这些差异，能让你少踩很多坑。
-
----
+直接照搬 Python 的 `if orders:` 会漏掉一处差异：在 JavaScript 里，`[]` 会走进真分支。这时 `orders.length > 0` 才是在问“有没有订单”。检查金额则恰好相反，0 也是有效结果，不能用布尔值代替是否缺失的判断。
 
 ## 核心概念
 
@@ -410,6 +394,19 @@ console.log(oddNumbers);
 </details>
 
 ---
+
+## 迁移实验
+
+旧代码用 `if orders:` 判断订单不为空。翻译成 `if (orders)` 后，空数组也进入计费分支。另一个条件 `if (fee)` 又漏掉了免邮订单。两处该怎样分别改？
+
+<details>
+<summary>核对结果和理由</summary>
+
+数组已确定存在，判断 `orders.length > 0`。若运费类型是 `number | undefined`，用 `fee !== undefined` 判断有无报价，保留 0。
+
+**换个条件：** 再增加 `null` 这一种缺失值。此时只排除 `undefined` 还不够，需要也排除 `null`，或按业务规则使用 `??`。
+
+</details>
 
 ## 自测清单
 

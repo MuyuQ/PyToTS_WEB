@@ -14,31 +14,9 @@ sidebar:
 
 import CodeCompare from "../../../../components/CodeCompare.astro";
 
-## 为什么这个很重要
+## 文件明明存在，为什么导入失败
 
-你在 Python 里写惯了简洁的导入：
-
-```python
-from my_module import my_function
-import package.submodule as sm
-```
-
-转到 TypeScript 项目后，打开一个文件，发现满屏报红：
-
-```
-Cannot find module './utils' or its corresponding type declarations.
-Module '"./types"' has no exported member 'User'.
-Typescript thinks this is a CommonJS module...
-```
-
-更麻烦的是：
-
-- Python 的循环导入可能只是警告，TypeScript 的循环依赖直接编译失败
-- `export default` 和命名导出混用，IDE 自动导入总是加错
-- 忘了写 `./` 前缀，TypeScript 找不到相对路径模块
-- 安装了包但类型定义没装，全是 `any` 类型
-
-理解模块系统差异，能帮你避免一多半的项目结构问题...
+把错误分成两类：检查器找不到声明，或运行环境找不到实际文件。`import type` 可以让类型参与检查，打包后却没有可调用的函数。相反，磁盘上存在的 JS 模块也可能没有配套声明。先确定失败发生在检查阶段还是运行阶段，再查导出方式、模块格式和路径。
 
 ## 核心概念
 
@@ -130,33 +108,24 @@ import type { User } from "./types";
 ### 导出对比
 
 <CodeCompare
-  py={`# Python: 没有显式导出概念
-# 文件里定义的东西都可以被导入
-
-# mymodule.py
-
+  py={`# mymodule.py
 def public_func():
-pass
-
-def \_private_func(): # 约定私有，但技术上仍可导入
-pass
-`}
-  ts={`// TypeScript: 显式导出
-
-// mymodule.ts
-
-// 命名导出
-export function publicFunc() {}
-
-// 默认导出（一个文件只能有一个）
+    return "public"
+# 下划线表示内部使用，仍可显式导入
+def _private_func():
+    return "internal"`}
+  ts={`// mymodule.ts
+export function publicFunc() {
+  return "public";
+}
+function privateFunc() {
+  return "internal";
+}
 export default class MyClass {}
-
-// 类型导出
 export type User = {
-name: string;
-age: number;
-};
-`}
+  name: string;
+  age: number;
+};`}
 />
 
 ## 常见陷阱
@@ -192,14 +161,14 @@ import MyUser, { VERSION } from "./user"; // 两种可以同时导入
 // a.ts
 import { b } from "./b";
 export const a = "hello";
-console.log(b); // 可能是 undefined！
+console.log(b); // 要求 b 已完成初始化
 
 // b.ts
 import { a } from "./a";
-export const b = a.toUpperCase(); // 💥 a 还是 undefined
+export const b = a.toUpperCase(); // 从 a.ts 启动时，a 尚未初始化
 ```
 
-解决方案：重构代码结构，或延迟导入。
+用原生 ES 模块从 `a.ts` 启动时，`b.ts` 会提前读取尚未初始化的 `a`，抛出 `ReferenceError`。可把共享值移到第三个模块，或者延后到函数调用时再读取。
 
 ### 4. 忘记导出
 
@@ -342,7 +311,7 @@ import User from "./user"; // ❌ user.ts 是命名导出，不是默认导出
 import { User } from "./user"; // ✅ 正确
 ```
 
-默认导入 `import User from './user'` 会尝试找一个 `export default`，但文件里没有定义，所以导入的是 `undefined`。
+这里的模块没有默认导出。类型检查会报错，原生 ES 模块也会在加载阶段拒绝不匹配的导入，不能指望程序运行后再判断 `undefined`。
 
 **记住**：导出方式和导入方式必须匹配！
 
@@ -383,6 +352,19 @@ import * as np from "numpy"; // 实际项目可能用其他数值计算库
 
 </details>
 
+## 迁移实验
+
+`pricing.ts` 同时导出 `type Quote` 和函数 `fee`。为什么在另一个模块中用 `import type { Quote, fee }` 后，`fee(9900)` 不能执行？
+
+<details>
+<summary>核对结果和理由</summary>
+
+类型导入会在生成 JS 时消失，不能拿它调用运行时函数。使用 `import { fee, type Quote } from "./pricing.js"`；此例按 Node ESM 编译输出的文件名书写。
+
+**换个条件：** 查生成文件：应仍有对 `fee` 的导入，不再有 `Quote`。若文件加载失败，先核对输出路径、扩展名和模块模式，而不是补一个空声明。
+
+</details>
+
 ## 自测清单
 
 - 能使用具名导出、默认导出与对应的 import 写法
@@ -407,7 +389,7 @@ import * as np from "numpy"; // 实际项目可能用其他数值计算库
 
 - `import type` 和 `import` 有什么区别？
 
-  `import type` 只导入类型定义，编译后会被完全删除。普通 `import` 会保留运行时引用。用 `import type` 可以避免循环依赖，也能减少打包体积。
+  `import type` 只导入类型定义，编译后会被完全删除。普通 `import` 是否保留还取决于实际用途与编译配置。显式的类型导入可以移除只为引用类型而产生的运行时依赖，但不能消除真实的值依赖环。
 
 - 循环依赖怎么解决？
   1. 重构代码结构，提取共享模块

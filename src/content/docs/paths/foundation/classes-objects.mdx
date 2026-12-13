@@ -12,30 +12,9 @@ sidebar:
   order: 5
 ---
 
-## 为什么这个很重要
+## 为什么回调读不到订单金额
 
-你在 Python 里写类，`self` 总是明明白白。转到 TypeScript 后：
-
-```typescript
-class Counter {
-  count = 0;
-  increment() {
-    setTimeout(function () {
-      console.log(this.count); // undefined！
-    }, 100);
-  }
-}
-```
-
-这是什么情况？`this` 怎么变成了 `undefined`？
-
-还有这些问题：
-
-- 构造函数里忘了初始化属性，类型检查报错
-- `private` 和 `protected` 到底有什么区别？
-- 接口和抽象类，什么时候用哪个？
-
-类和对象是面向对象的基础，TypeScript 的类型系统让类更严谨，但也带来了新的学习曲线。理解这些差异，能让你写出更优雅、更安全的代码。
+Python 里通常可以把 `order.read` 直接传给其他函数，它仍绑定原实例。JavaScript 里，`order.read()` 和 `const read = order.read; read()` 是两种调用。把方法拿出去单独调用，未必有原来的 `this`；问题出在调用方式，而不是字段突然消失。
 
 ## 用类比理解面向对象
 
@@ -301,7 +280,7 @@ class Counter {
 
   delayedIncrement() {
     setTimeout(function () {
-      console.log(this.count); // undefined！
+      console.log(this.count); // 此处的 this 不是原 Counter 实例
     }, 100);
   }
 }
@@ -534,6 +513,19 @@ class Rectangle extends Shape {
   }
 }
 ```
+
+</details>
+
+## 迁移实验
+
+`class Order { cents = 9900; read() { return this.cents; } }`。执行 `const order = new Order()` 后，把 `const read = order.read` 交给回调，直接调用 `read()` 能读出金额吗？
+
+<details>
+<summary>核对结果和理由</summary>
+
+不能。单独调用类方法没有原来的接收者，读取 `this.cents` 会失败。改成 `const read = () => order.read()` 或 `order.read.bind(order)`。Python 的 `order.read` 通常已经绑定实例。
+
+**换个条件：** 同一实例再把金额改成 9899。调用修正后的回调应读到 9899，而不是创建回调时的旧值。
 
 </details>
 

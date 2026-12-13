@@ -4,21 +4,23 @@ description: 快速查阅 Python 和 TypeScript 的语法差异
 kind: page
 ---
 
-这份手册用于快速对照两种语言的高频语法和工程概念。
+import CodeCompare from "../../../components/CodeCompare.astro";
+
+先看例子的输入和预期结果，再选写法。右栏是限定条件下的迁移参考，并非逐词翻译。表格中省略了重复的函数体、导入和变量声明，代码片段按各自的上下文阅读。
 
 ## 变量声明
 
-| Python         | TypeScript          | 说明             |
-| -------------- | ------------------- | ---------------- |
-| `x = 5`        | `let x = 5`         | 可变变量         |
-| `X = 5` (常量) | `const x = 5`       | 常量（约定大写） |
-| `x: int = 5`   | `let x: number = 5` | 显式类型注解     |
+| Python         | TypeScript          | 说明                                              |
+| -------------- | ------------------- | ------------------------------------------------- |
+| `x = 5`        | `let x = 5`         | 可变变量                                          |
+| `X = 5` (常量) | `const x = 5`       | Python 大写是约定；const 禁止重新赋值，不冻结对象 |
+| `x: int = 5`   | `let x: number = 5` | 显式类型注解                                      |
 
 ## 数据类型
 
 | Python            | TypeScript               | 说明                                                       |
 | ----------------- | ------------------------ | ---------------------------------------------------------- |
-| `int` / `float`   | `number`                 | 数字类型统一                                               |
+| `int` / `float`   | `number`                 | 普通数值；大整数按用途选择 bigint 或字符串                 |
 | `str`             | `string`                 | 字符串                                                     |
 | `bool`            | `boolean`                | 布尔值（注意：Python 是 `True/False`，TS 是 `true/false`） |
 | `list[int]`       | `number[]`               | 数组                                                       |
@@ -26,58 +28,64 @@ kind: page
 | `tuple[int, str]` | `[number, string]`       | 元组                                                       |
 | `set[int]`        | `Set<number>`            | 集合                                                       |
 | `Union[int, str]` | `number \| string`       | 联合类型                                                   |
-| `Optional[int]`   | `number \| undefined`    | 可选类型                                                   |
+| `Optional[int]`   | `number \| null`         | 值可为 None；与参数可省略是两回事                          |
+
+`def show(n: int | None): ...` 仍要求传入参数。TypeScript 中 `n: number | null` 同样必传，允许显式传 `null`；`n?: number` 表示可不传，函数体内还要考虑 `undefined`。接口若约定缺失字段，别把它自动改成 `null`。
+
+整数 ID 可能超过 `Number.MAX_SAFE_INTEGER` 时，用字符串保存和传输。需要做精确整数计算时改用 `bigint`，不要和 `number` 混算。参见[变量与数据类型](../../paths/foundation/variables/)。
 
 ## 函数定义
 
-| Python                    | TypeScript                           | 说明                 |
-| ------------------------- | ------------------------------------ | -------------------- |
-| `def add(a, b):`          | `function add(a, b) {}`              | 基本函数             |
-| `def add(a: int) -> int:` | `function add(a: number): number {}` | 带类型注解           |
-| `lambda x: x + 1`         | `(x) => x + 1`                       | 箭头函数             |
-| `*args`                   | `...args: T[]`                       | 剩余参数             |
-| `**kwargs`                | `options?: Options`                  | 关键字参数用对象替代 |
+| Python                    | TypeScript                                             | 说明                 |
+| ------------------------- | ------------------------------------------------------ | -------------------- |
+| `def add(a, b):`          | `function add(a: number, b: number) { return a + b; }` | 基本函数             |
+| `def add(a: int) -> int:` | `function add(a: number): number { return a + 1; }`    | 带类型注解           |
+| `lambda x: x + 1`         | `(x: number) => x + 1`                                 | 箭头函数             |
+| `*args`                   | `...args: T[]`                                         | 剩余参数             |
+| `**kwargs`                | `options?: Options`                                    | 关键字参数用对象替代 |
 
 ## 控制流
 
-| Python                | TypeScript                        | 说明                    |
-| --------------------- | --------------------------------- | ----------------------- |
-| `if x > 0:`           | `if (x > 0) {}`                   | 条件语句（TS 需要括号） |
-| `elif`                | `else if`                         | 多条件分支              |
-| `for x in items:`     | `for (const x of items) {}`       | for...of 循环           |
-| `for i in range(10):` | `for (let i = 0; i < 10; i++) {}` | 传统 for 循环           |
-| `while x < 10:`       | `while (x < 10) {}`               | while 循环              |
-| 无                    | `switch (x) { case 1: ... }`      | switch 语句             |
+| Python                     | TypeScript                        | 说明                                     |
+| -------------------------- | --------------------------------- | ---------------------------------------- |
+| `if x > 0:`                | `if (x > 0) {}`                   | 条件语句（TS 需要括号）                  |
+| `elif`                     | `else if`                         | 多条件分支                               |
+| `for x in items:`          | `for (const x of items) {}`       | for...of 循环                            |
+| `for i in range(10):`      | `for (let i = 0; i < 10; i++) {}` | 传统 for 循环                            |
+| `while x < 10:`            | `while (x < 10) {}`               | while 循环                               |
+| `match x:`（Python 3.10+） | `switch (x) { case 1: break; }`   | 适合值分支；不是 Python 的结构化模式匹配 |
 
 ## 类与对象
 
-| Python                   | TypeScript                        | 说明         |
-| ------------------------ | --------------------------------- | ------------ |
-| `class Person:`          | `class Person {}`                 | 类定义       |
-| `def __init__(self):`    | `constructor() {}`                | 构造函数     |
-| `self.name`              | `this.name`                       | 实例属性访问 |
-| `@classmethod`           | `static`                          | 静态方法     |
-| `@staticmethod`          | `static`                          | 静态方法     |
-| `@property`              | `get name() {}`                   | Getter       |
-| 无接口                   | `interface Person {}`             | 接口定义     |
-| `class Student(Person):` | `class Student extends Person {}` | 继承         |
+| Python                   | TypeScript                          | 说明                                   |
+| ------------------------ | ----------------------------------- | -------------------------------------- |
+| `class Person:`          | `class Person {}`                   | 类定义                                 |
+| `def __init__(self):`    | `constructor() {}`                  | 构造函数                               |
+| `self.name`              | `this.name`                         | 实例属性访问                           |
+| `@classmethod`           | `static` 方法中用 `this` 访问类     | Python 隐式传入 cls；TS 取决于调用方式 |
+| `@staticmethod`          | `static`                            | 静态方法                               |
+| `@property`              | `get name() {}`                     | Getter                                 |
+| `typing.Protocol`        | `interface Person { name: string }` | 用结构描述需要的成员，不等于运行时检查 |
+| `class Student(Person):` | `class Student extends Person {}`   | 继承                                   |
 
 ## 异步编程
 
-| Python                   | TypeScript                  | 说明                                         |
-| ------------------------ | --------------------------- | -------------------------------------------- |
-| `async def fetch():`     | `async function fetch() {}` | 异步函数                                     |
-| `await fetch()`          | `await fetch()`             | 等待异步操作                                 |
-| `asyncio.gather(*tasks)` | `Promise.all(tasks)`        | 并发执行                                     |
-| `asyncio.sleep(1)`       | 无直接对应                  | 使用 `new Promise(r => setTimeout(r, 1000))` |
+| Python                   | TypeScript                  | 说明                                                                  |
+| ------------------------ | --------------------------- | --------------------------------------------------------------------- |
+| `async def fetch():`     | `async function fetch() {}` | 异步函数                                                              |
+| `await fetch()`          | `await fetch()`             | 等待异步操作                                                          |
+| `asyncio.gather(*tasks)` | `Promise.all(tasks)`        | 等待多个结果；调用 async 函数时，Python 返回协程，JS 已开始执行函数体 |
+| `asyncio.sleep(1)`       | 无直接对应                  | 使用 `new Promise(r => setTimeout(r, 1000))`                          |
 
 ## 模块导入
 
-| Python                 | TypeScript                      | 说明         |
-| ---------------------- | ------------------------------- | ------------ |
-| `import os`            | `import * as os from 'os'`      | 导入整个模块 |
-| `from os import path`  | `import { path } from 'os'`     | 导入特定成员 |
-| `from . import module` | `import module from './module'` | 相对导入     |
+| Python                     | TypeScript                                | 说明                                                  |
+| -------------------------- | ----------------------------------------- | ----------------------------------------------------- |
+| `import math`              | `Math`（内置）                            | 先看目标运行时是否已有相应 API                        |
+| `from os.path import join` | `import { join } from "node:path"`        | Node.js 的路径工具，不是浏览器 API                    |
+| `from . import helpers`    | `import * as helpers from "./helpers.js"` | Node ESM 引用编译后的文件；默认导入需要模块有默认导出 |
+
+模块路径不按名字猜。参见[模块与导入](../../paths/migration/modules/)。
 
 ## 常用方法对照
 
@@ -94,97 +102,100 @@ kind: page
 | `[x for x in list if x > 0]` | `array.filter(x => x > 0)` |
 | `map(func, list)`            | `array.map(func)`          |
 
+Python 列表越界取值或空列表 `pop()` 会抛出 `IndexError`；普通 JS 数组对应操作返回 `undefined`。Python 的 `map` 惰性返回迭代器，数组的 `.map` 立即生成新数组。
+
 ### 字典/对象
 
-| Python                   | TypeScript            |
-| ------------------------ | --------------------- |
-| `dict.keys()`            | `Object.keys(obj)`    |
-| `dict.values()`          | `Object.values(obj)`  |
-| `dict.items()`           | `Object.entries(obj)` |
-| `key in dict`            | `key in obj`          |
-| `dict.get(key, default)` | `obj[key] ?? default` |
+| Python                    | TypeScript                                      |
+| ------------------------- | ----------------------------------------------- |
+| `dict.keys()`             | `Object.keys(obj)`                              |
+| `dict.values()`           | `Object.values(obj)`                            |
+| `dict.items()`            | `Object.entries(obj)`                           |
+| `key in data`             | `Object.hasOwn(obj, key)`                       |
+| `data.get(key, fallback)` | `Object.hasOwn(obj, key) ? obj[key] : fallback` |
+
+`key in obj` 还检查原型链；`Object.hasOwn` 只检查对象自身的属性，需要 ES2022 或兼容实现。Python 的 `get` 只在缺键时使用默认值，`??` 遇到 `null` 或 `undefined` 也会使用默认值。
+
+<CodeCompare
+  py={`data = {"score": None}
+print(data.get("score", 5))  # None
+print(data.get("bonus", 5))  # 5`}
+  ts={`const data = { score: null };
+const has = Object.hasOwn(data, "score");
+console.log(has ? data.score : 5); // null
+console.log(data.score ?? 5); // 5`}
+/>
+
+`Record<string, number>` 描述普通对象的静态形状，不会替缺失的键补 0。要用对象身份作键、按插入顺序遍历，考虑 `Map`；它用 `.get()` 和 `.set()`，不是普通 JSON 对象。
 
 ## 相等性判断
 
-| Python | TypeScript | 说明                                 |
-| ------ | ---------- | ------------------------------------ |
-| `==`   | `===`      | 严格相等（推荐）                     |
-| `==`   | `==`       | 松散相等（会进行类型转换）           |
-| `is`   | 无直接对应 | Python 比较引用，TS 比较引用用 `===` |
+| Python      | TypeScript           | 说明                                         |
+| ----------- | -------------------- | -------------------------------------------- |
+| `a == b`    | 基本值常用 `a === b` | 不做隐式类型转换，不能据此比较两个数组的内容 |
+| `a is b`    | 对象用 `a === b`     | 判断是否为同一个对象                         |
+| `x is None` | `x === null`         | 若约定用 undefined 表示缺失，另行判断        |
+
+Python 中 `[1] == [1]` 是 `True`。JavaScript 中分别创建两个数组，即使内容一样，严格比较也为假。测试嵌套内容时使用深比较，而不是改用宽松相等。
 
 ## 常见陷阱
 
 ### 1. 真假值判断
 
-```python
-# Python
-if []:      # False
-if "":      # False
-if 0:       # False
-if None:    # False
-```
+<CodeCompare
+  py={`items = []
+print(bool(items))  # False
+print(len(items) > 0)  # False`}
+  ts={`const items: string[] = [];
+console.log(Boolean(items)); // true
+console.log(items.length > 0); // false`}
+/>
 
-```typescript
-// TypeScript
-if ([]) {
-} // True（空数组是 truthy）
-if ("") {
-} // False
-if (0) {
-} // False
-if (null) {
-} // False
-if (undefined) {
-} // False
-```
+Python 里的空列表、空字典是假值，JavaScript 的空数组、空对象是真值。若目标是判断有没有元素，直接看长度或键数。
 
 ### 2. 类型检查
 
-```python
-# Python
-if isinstance(x, int):
-    pass
-```
+<CodeCompare
+  py={`x = 2.5
+print(isinstance(x, int))  # False`}
+  ts={`const x = 2.5;
+console.log(typeof x); // "number"
+console.log(Number.isInteger(x)); // false`}
+/>
 
-```typescript
-// TypeScript
-if (typeof x === "number") {
-  // 注意：typeof null === "object"
-}
-```
+`typeof x === "number"` 不保证整数，也不排除 `NaN`。需要安全整数时用 `Number.isSafeInteger(x)`。检查对象时要记得 `typeof null` 也会得到 `"object"`。
 
 ### 3. 解构赋值
 
-```python
-# Python
+<CodeCompare
+  py={`point = (1, 2)
 x, y = point
-first, *rest = [1, 2, 3, 4, 5]
-```
-
-```typescript
-// TypeScript
+first, *rest = [1, 2, 3]`}
+  ts={`const point = [1, 2] as const;
 const [x, y] = point;
-const [first, ...rest] = [1, 2, 3, 4, 5];
-```
+const [first, ...rest] = [1, 2, 3];`}
+/>
+
+Python 的定长解包要求数量相符。JS 数组解构可以忽略多余元素，缺失位置通常得到 `undefined`。已知固定长度时，可先在类型里声明元组。
 
 ## 错误处理
 
-| Python                           | TypeScript               | 说明                                                         |
-| -------------------------------- | ------------------------ | ------------------------------------------------------------ |
-| `try/except ValueError as e`     | `try/catch (e)`          | Python 使用 except 捕获特定异常类型，TypeScript 使用 catch   |
-| `raise ValueError("msg")`        | `throw new Error("msg")` | Python 使用 raise 抛出异常，TypeScript 使用 throw            |
-| `except (ValueError, TypeError)` | 需要在 catch 内判断      | Python 可在单个 except 中捕获多种异常                        |
-| `finally: cleanup()`             | `finally { cleanup() }`  | finally 块在两种语言中都会执行                               |
-| `obj.get("key", default)`        | `obj.key ?? default`     | Python 使用字典 get 方法，TypeScript 使用 nullish coalescing |
-| `user.profile?.email`            | `user.profile?.email`    | Optional chaining 语法相同                                   |
+| Python                                           | TypeScript                                         | 说明                                                       |
+| ------------------------------------------------ | -------------------------------------------------- | ---------------------------------------------------------- |
+| `try/except ValueError as e`                     | `try/catch (e)`                                    | Python 使用 except 捕获特定异常类型，TypeScript 使用 catch |
+| `raise ValueError("msg")`                        | `throw new Error("msg")`                           | Python 使用 raise 抛出异常，TypeScript 使用 throw          |
+| `except (ValueError, TypeError)`                 | 需要在 catch 内判断                                | Python 可在单个 except 中捕获多种异常                      |
+| `finally: cleanup()`                             | `finally { cleanup() }`                            | finally 块在两种语言中都会执行                             |
+| `data.get("key", default)`                       | `Object.hasOwn(data, "key") ? data.key : fallback` | 保留显式的空值                                             |
+| `profile.email if profile is not None else None` | `profile?.email ?? null`                           | Python 没有可选链；TS 的可选链短路时返回 undefined         |
 
 ## 高级类型
 
 | Python                        | TypeScript                          | 说明                                          |
 | ----------------------------- | ----------------------------------- | --------------------------------------------- |
-| `class Container(Generic[T])` | `class Container[T]`                | Python 使用 Generic[T]，TypeScript 使用方括号 |
+| `class Container(Generic[T])` | `class Container<T>`                | Python 使用 Generic[T]，TypeScript 使用尖括号 |
 | 无直接对应                    | `keyof User`                        | TypeScript 的 keyof 获取对象类型的所有键      |
-| `type(obj).__name__`          | `typeof obj`                        | 获取类型信息                                  |
+| `type(obj).__name__`          | `typeof obj`                        | typeof 只返回运行时大类，不是完整类型名       |
 | 无直接对应                    | `T extends string ? true : false`   | TypeScript 条件类型                           |
 | 无直接对应                    | `{ readonly [K in keyof T]: T[K] }` | TypeScript 映射类型                           |
 | `Union[str, int]`             | `string \| number`                  | 联合类型语法                                  |
@@ -201,23 +212,23 @@ const [first, ...rest] = [1, 2, 3, 4, 5];
 
 ## 装饰器
 
-| Python          | TypeScript      | 说明                                           |
-| --------------- | --------------- | ---------------------------------------------- |
-| `@dataclass`    | 需第三方库      | Python 内置 dataclass 装饰器                   |
-| `@staticmethod` | `static` 关键字 | Python 装饰器，TypeScript 关键字               |
-| `@property`     | `get` 语法      | Python 用装饰器创建 getter                     |
-| 默认启用        | 需配置          | TypeScript 需要 `experimentalDecorators: true` |
+| Python          | TypeScript                 | 说明                                                      |
+| --------------- | -------------------------- | --------------------------------------------------------- |
+| `@dataclass`    | 没有完全等价的内置装饰器   | Python 标准库生成方法；TS 构造器和属性要按需求定义        |
+| `@staticmethod` | `static` 关键字            | Python 装饰器，TypeScript 关键字                          |
+| `@property`     | `get` 语法                 | Python 用装饰器创建 getter                                |
+| 装饰器函数      | 标准装饰器或旧版实验装饰器 | 两者签名不同；仅旧模式需要 `experimentalDecorators: true` |
 
 ## 测试框架
 
-| Python                 | TypeScript               | 说明                             |
-| ---------------------- | ------------------------ | -------------------------------- |
-| `unittest.TestCase`    | `describe/test`          | unittest 用类组织，Jest 用函数   |
-| `assert x == y`        | `expect(x).toBe(y)`      | pytest 用 assert，Jest 用 expect |
-| `test_*.py`            | `*.test.ts`              | 测试文件命名约定不同             |
-| `unittest.mock.Mock()` | `vi.fn()` 或 `jest.fn()` | Mock 函数                        |
-| `@pytest.fixture`      | `beforeEach`             | 测试数据准备                     |
-| `python -m pytest`     | `npm test`               | 运行测试命令                     |
+| Python                 | TypeScript               | 说明                                       |
+| ---------------------- | ------------------------ | ------------------------------------------ |
+| `unittest.TestCase`    | `describe/test`          | unittest 用类组织，Jest 用函数             |
+| `assert x == y`        | `expect(x).toBe(y)`      | 基本值比较；数组和对象按内容比较用 toEqual |
+| `test_*.py`            | `*.test.ts`              | 测试文件命名约定不同                       |
+| `unittest.mock.Mock()` | `vi.fn()` 或 `jest.fn()` | Mock 函数                                  |
+| `@pytest.fixture`      | `beforeEach`             | 测试数据准备                               |
+| `python -m pytest`     | `npm test`               | 运行测试命令                               |
 
 ---
 

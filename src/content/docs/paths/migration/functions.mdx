@@ -14,38 +14,9 @@ sidebar:
 
 import CodeCompare from "../../../../components/CodeCompare.astro";
 
-## 为什么这个很重要
+## 把位置参数改成具名选项
 
-你在 Python 里用惯了灵活的函数：
-
-```python
-# 想传几个参数传几个
-def process(*args, **kwargs):
-    ...
-
-# 想返回什么返回什么
-def get_data():
-    if condition:
-        return {"status": "ok"}
-    else:
-        return None
-```
-
-转到 TypeScript 后，第一天就踩坑：
-
-```typescript
-// ❌ 编译报错：参数数量不匹配
-process(1, 2, 3); // Expected 0 arguments, but got 3
-
-// ❌ 类型推断可能不是你想要的
-function get_data() {
-  if (condition) {
-    return { status: "ok" }; // 类型推断为 { status: string } | undefined
-  }
-}
-```
-
-刚开始觉得束手束脚，但慢慢发现：这些"束缚"让你少踩了很多坑...
+Python 调用 `quote(total, fee=0, preview=True)` 时，选项写在哪个位置并不重要。迁到 TypeScript 后，可以保留 `total` 作为主参数，把其余选项放进一个对象：`quote(total, { fee: 0, preview: true })`。接下来要验证的是，省略选项、传入零和传入空值是否仍有不同含义。
 
 ## 核心概念：函数是"合同"
 
@@ -427,6 +398,19 @@ function formatMessage(title: string, body: string, urgent?: boolean): string {
 | 箭头函数   | ✗          | ✓          | TS 有更简洁的函数写法 |
 | 可选参数   | 用默认参数 | `?` 语法   | TS 语法更明确         |
 | 类型推断   | 运行时检查 | 编译时检查 | TS 能提前发现错误     |
+
+## 迁移实验
+
+Python 支持 `quote(total, fee=0)`。迁移后同事写 `quote(total, { fee: 0 })`，内部用 `options.fee || 600`。要保留免费配送，并允许省略整个选项对象，该怎样改？
+
+<details>
+<summary>核对结果和理由</summary>
+
+可用 `function quote(total: number, { fee = 600 }: { fee?: number } = {}) { return total + fee; }`。外层默认对象处理省略，内层默认值处理缺字段或 `undefined`；0 不会被替换。
+
+**换个条件：** 对同一个总价 1000，省略选项应得 1600，显式传 0 应得 1000。若接口允许 null，要另约定是否等同缺省。
+
+</details>
 
 ## 自测清单
 

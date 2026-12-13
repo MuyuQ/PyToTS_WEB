@@ -12,46 +12,9 @@ sidebar:
   order: 6
 ---
 
-## 为什么这个很重要
+## 需要的是合法状态，还是状态清单
 
-在 Python 里定义常量，习惯用全大写变量：
-
-```python
-# Python 常量定义
-MAX_RETRIES = 3
-DEFAULT_TIMEOUT = 30
-STATUS_ACTIVE = "active"
-```
-
-或者用枚举：
-
-```python
-from enum import Enum
-
-class Status(Enum):
-    ACTIVE = "active"
-    INACTIVE = "inactive"
-    PENDING = "pending"
-```
-
-转到 TypeScript 后，发现有多种选择：
-
-```typescript
-// 方式 1：普通常量
-const MAX_RETRIES = 3;
-
-// 方式 2：枚举
-enum Status {
-  Active = "active",
-  Inactive = "inactive",
-  Pending = "pending",
-}
-
-// 方式 3：联合类型（社区推荐）
-type Status = "active" | "inactive" | "pending";
-```
-
-哪种更好？为什么社区不推荐 `enum`？`const enum` 又是什么？这些问题的答案会影响代码质量和打包体积。
+订单只有 `"pending"` 和 `"paid"` 两种状态。若只想让调用方不能拼错，可以写 `type Status = "pending" | "paid"`。若页面要按固定顺序列出所有选项，就要在运行时保留一份数据。先决定是否需要枚举这些值，再比较语言特性。
 
 ## 核心概念
 
@@ -618,6 +581,19 @@ sendRequest(HttpMethod.GET, "https://api.example.com");
 | 类型安全     | 运行时      | 编译时          | 编译时     |
 | 计算成员     | 支持        | 支持            | 不适用     |
 | 跨模块兼容   | 无问题      | const enum 有坑 | 无问题     |
+
+## 迁移实验
+
+接口现有 `"pending"` 与 `"paid"` 两种状态，准备新增 `"refunded"`。怎样让漏写退款文案的地方暴露出来？
+
+<details>
+<summary>核对结果和理由</summary>
+
+定义字符串字面量联合 `Status`，让文案表满足 `Record<Status, string>`。加新成员而没有对应键会产生静态错误。只有类型声明不会替接口验证输入。
+
+**换个条件：** 再试一个完全未知的 `"cancelled"`。在入口单独报错或归为“未知”，不要把所有非待付款状态都当作已付款。
+
+</details>
 
 ## 自测清单
 

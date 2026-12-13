@@ -14,7 +14,7 @@ sidebar:
 
 ## 场景与问题
 
-使用联合类型时，TypeScript 需要在运行时确定具体类型。类型守卫让编译器能在特定代码块内确定更具体的类型。
+收到一笔 `unknown` 类型的报价，不能仅靠 `as` 把它变成金额。先排除 `null` 和非对象，再看字段是否存在、值是否为数字。检查由运行时代码完成，TypeScript 根据这些分支推断每一步还剩哪些可能性。
 
 ## Python 回顾
 
@@ -339,6 +339,19 @@ function calculateAreaV2(shape: Circle | Rectangle | null): number | null {
 ```
 
 **为什么这么写**：Python 靠 `isinstance` 在运行时分辨类型；TypeScript 编译后类型擦除，只能用 `instanceof` 这类运行时检查把联合类型**收窄**到具体分支，之后才能访问 `radius`、`width` 等独有字段。若判断逻辑要复用，写成返回 `shape is Circle` 的类型谓词，编译器才会认可这次收窄。
+
+</details>
+
+## 迁移实验
+
+函数只检查 `typeof raw === "object"` 就声明 `raw is { cents: number }`。请给出一个会通过判断却无法计费的输入。
+
+<details>
+<summary>核对结果和理由</summary>
+
+`null`、空对象和 `{ cents: "9900" }` 都会通过第一关。先排除 `null`，再判断 `"cents" in raw` 和 `typeof raw.cents === "number"`。金额还应是非负安全整数。
+
+**换个条件：** 加入 `{ cents: NaN }` 与 `{ cents: 0 }`。前者要拒绝，后者要接受；只检查 `typeof` 或只用真假判断都不够。
 
 </details>
 

@@ -12,115 +12,35 @@ sidebar:
   order: 1
 ---
 
-## 为什么这个很重要
+import CodeCompare from "../../../../components/CodeCompare.astro";
 
-你在 Python 代码里写了漂亮的类型注解：
+## 明明有类型注解，为何还缺字段
 
-```python
-def process_user(user: dict) -> str:
-    return user["name"]  # 类型检查器不会报错
+`dict` 只说明数据像字典，没说一定有 `name`。公平的比较是给两边同样精确的契约，再把缺字段的对象传进去：
 
-# 但运行时...
-process_user({"age": 25})  # KeyError: 'name'
-```
-
-类型注解写了，运行时却报错。Python 的类型注解像"建议"而非"规则"。
-
-TypeScript 不一样：
-
-```typescript
-function processUser(user: { name: string }): string {
-  return user.name;
+<CodeCompare
+  py={`from typing import TypedDict
+class User(TypedDict):
+    name: str
+def greet(u: User) -> str:
+    return u["name"]
+greet({"age": 25})  # 静态检查可发现`}
+  ts={`interface User {
+  name: string;
 }
+function greet(u: User): string {
+  return u.name;
+}
+greet({ age: 25 }); // TS2353`}
+/>
 
-// 编译时就报错，根本跑不起来
-processUser({ age: 25 }); // Error: Property 'name' is missing
-```
-
-这就是"运行时类型"和"编译时类型"的区别，也是 Python 开发者转向 TypeScript 最大的思维转变。
-
----
+mypy 与 tsc 都能检查这样的调用。TS 示例把带多余属性的字面量直接传给函数，所以会先报告 `age` 不在声明中。若先把它赋给变量再传，诊断可能转为缺失 `name`。两种语言都不能靠注解自动审查真实的接口响应。
 
 ## 核心概念
 
-### 类型注解 = 盒子上的标签 vs 带锁的盒子
-
-| 类型系统        | 类比             | 特点                                     |
-| --------------- | ---------------- | ---------------------------------------- |
-| Python 类型注解 | 贴在盒子上的标签 | 告诉你"应该"放什么，但放错了也不会阻止你 |
-| TypeScript 类型 | 带锁的盒子       | 放错东西直接打不开，编译时就报错         |
-
-### 类型推断 = 智能管家
-
-```python
-# Python: 需要手动标注
-name: str = "Alice"
-```
-
-```typescript
-// TypeScript: 智能管家自动推断
-const name = "Alice"; // TypeScript 知道这是 string 类型
-
-// 不用写类型注解，TypeScript 也能猜出来
-const numbers = [1, 2, 3]; // number[]
-const user = { name: "Bob", age: 25 }; // { name: string; age: number }
-```
-
-TypeScript 的类型推断像智能管家，看一眼就知道你要放什么。
-
-### 联合类型 = 多功能插座
-
-```python
-# Python: Union 类型
-from typing import Union
-
-def process(value: Union[int, str]) -> str:
-    return str(value)
-```
-
-```typescript
-// TypeScript: 联合类型（更简洁的语法）
-function process(value: number | string): string {
-  return String(value);
-}
-```
-
-联合类型像多功能插座，可以插两种或多种插头。
-
-### 泛型 = 可调节的架子
-
-```python
-# Python 泛型
-from typing import TypeVar, Generic, List
-
-T = TypeVar('T')
-
-class Box(Generic[T]):
-    def __init__(self, value: T):
-        self.value = value
-
-    def get(self) -> T:
-        return self.value
-```
-
-```typescript
-// TypeScript 泛型（更简洁）
-class Box<T> {
-  constructor(private value: T) {}
-
-  get(): T {
-    return this.value;
-  }
-}
-
-// 使用
-const numberBox = new Box(42); // Box<number>
-const stringBox = new Box("hello"); // Box<string>
-```
-
-泛型像可调节的架子，可以放不同尺寸的书。
-
----
+- **注解**：约定允许的输入与输出。`string | null` 要求读取前先排除空值。
+- **推断**：根据赋值和控制流得出更具体的类型。Python 的静态检查工具也能根据上下文推断。
+- **校验**：读取外部值时，要执行检查。对 `unknown` 做[类型收窄](../../advanced/type-guards/)，比断言成一个理想对象更可靠。
 
 ## Python 回顾
 
@@ -237,57 +157,9 @@ add("hello", "world"); // 编译错误！不能把 string 传给 number
 
 ---
 
-## 开发者对话
+## 缺字段与空字段的区别
 
-🐍 Python 开发者："TypeScript 的类型检查太严格了，我写个简单函数都要报错！"
-
-🦀 TS 开发者："严格才能提前发现问题啊。你想想，Python 的类型注解写错了，运行时才发现。TypeScript 编译时就告诉你错了。"
-
-🐍 Python 开发者："但有时候我就是想传个 `any` 类型的值，Python 多灵活..."
-
-🦀 TS 开发者："TypeScript 也有 `any`，但建议用 `unknown`。`any` 是关掉检查，`unknown` 是延迟检查，更安全。"
-
-```typescript
-// ❌ any: 关掉所有检查（危险）
-let data: any = fetchUser();
-data.foo.bar.baz; // 编译通过，运行时可能爆炸
-
-// ✅ unknown: 延迟检查（安全）
-let data: unknown = fetchUser();
-if (typeof data === "object" && data !== null) {
-  // 类型收窄后才能使用
-}
-```
-
-🐍 Python 开发者："那 `Optional[T]` 和 `T | null` 有什么区别？"
-
-🦀 TS 开发者："本质一样，都是表示'可能有值，可能没有'。但 TypeScript 更灵活："
-
-```typescript
-// 这些都是合法的"可选"类型
-type MaybeString = string | null;
-type MaybeNumber = number | undefined;
-type MaybeUser = User | null | undefined;
-
-// Python 需要这样写
-# MaybeString = Optional[str]  # 只能是 str | None
-```
-
-🐍 Python 开发者："泛型看起来差不多..."
-
-🦀 TS 开发者："是的！但 TypeScript 的泛型推断更智能："
-
-```typescript
-// 不用写类型参数，TypeScript 自动推断
-function identity<T>(value: T): T {
-  return value;
-}
-
-const str = identity("hello"); // 自动推断 T = string
-const num = identity(42); // 自动推断 T = number
-```
-
----
+`{ note?: string }` 允许省略字段；`{ note: string | null }` 要求键存在，但可以显式给出 `null`。Python 里的 `Optional[str]` 说的是值可以为 `None`，不表示字典里可以少一个键。若需要可缺省的键，可用 `TypedDict` 配合 `NotRequired`。
 
 ## 试试看
 
@@ -402,6 +274,19 @@ function findFirstUser(users: string[]): string | undefined {
 | 运行时类型 | 保留          | 擦除             |
 
 ---
+
+## 迁移实验
+
+报价有三种状态：未收到响应、确认免邮、已报价 600 分。怎样设计返回类型，才能让调用方不能把“没收到”当成“免邮”？
+
+<details>
+<summary>核对结果和理由</summary>
+
+可写 `type Quote = { kind: "pending" } | { kind: "ready"; fee: number }`。判定 `kind === "ready"` 后才读 `fee`。0 是有效价格，不承担缺失含义。
+
+**换个条件：** 再加 `{ kind: "failed"; reason: string }`。若失败也显示为等待，页面会一直转圈；给失败单列分支并允许重试。
+
+</details>
 
 ## 自测清单
 

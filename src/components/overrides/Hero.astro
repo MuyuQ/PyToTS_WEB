@@ -56,6 +56,7 @@ const stats = [
 
       <div class="home-hero__actions">
         <a class="btn btn--primary btn--lg" href={`${base}/paths/`}>开始学习</a>
+        <a class="btn btn--lg" href={`${base}/paths/fast-track/`}>25 分钟速成</a>
         <a class="btn btn--lg" href={`${base}/algorithms/`}>直接刷题</a>
       </div>
 
@@ -84,8 +85,8 @@ const stats = [
       </div>
       <CodeCompare
         py={`def process_user(user: dict) -> str:\n    return user["name"]  # 只是建议\n\nprocess_user({"age": 25})  # 运行时才 KeyError`}
-        ts={`function processUser(user: { name: string }): string {\n  return user.name;  // 编译期检查形状\n}\n\nprocessUser({ age: 25 });\n// Property 'name' is missing`}
-        caption="Python 的注解是建议，TypeScript 的检查发生在编译期。"
+        ts={`function processUser(user: { name: string }): string {\n  return user.name;  // 编译期检查形状\n}\n\nprocessUser({ age: 25 });\n// TS2353：age 不在约定的字段里`}
+        caption="左边只声明了字典；右边明确要求 name 字段，类型检查能提前发现不匹配。"
       />
     </div>
   </div>

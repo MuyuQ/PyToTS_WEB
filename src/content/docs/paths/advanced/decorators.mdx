@@ -30,8 +30,7 @@ TypeScript 5+ 默认支持新版装饰器，不需要启用 `experimentalDecorat
 - 使用装饰器工厂传递配置参数（如重试次数、缓存大小）
 - 实现类装饰器实现单例、只读属性等模式
 - 配合 `reflect-metadata` 实现参数验证、依赖注入等元编程
-- 区分装饰器执行顺序（属性/方法从上到下，类从下到上）
-- 避免返回 `boolean` 而非类型谓词导致收窄失效
+- 区分装饰器工厂求值、装饰器应用和实际调用三个阶段
 
 ## Python 回顾
 
@@ -360,8 +359,7 @@ function memoize<T extends (...args: any[]) => any>(
 
 ```typescript
 // TypeScript 装饰器执行顺序：
-// 1. 属性/方法装饰器（从上到下）
-// 2. 类装饰器（从下到上）
+// 以下示意旧版模式的实例成员与类装饰器顺序。
 
 @ClassDecorator
 class MyClass {
@@ -379,7 +377,7 @@ class MyClass {
 ```
 
 :::tip
-记忆口诀：成员从上到下，类从下到上。先装饰内部成员，最后包装整个类。
+这段旧版示例先处理两个实例成员，再处理类。不要混淆另一个规则：同一声明上叠放多个装饰器时，表达式自上而下求值，装饰器自下而上应用。
 :::
 
 ### 2. 元数据反射
@@ -614,6 +612,19 @@ function log(target: object, key: string, descriptor: PropertyDescriptor): void 
 
 </details>
 
+## 迁移实验
+
+同一个方法上，外层写 `@trace("A")`，下一行写 `@trace("B")`。两个工厂在求值时打印标签，返回的装饰器在应用时也打印标签。类定义时依次看到什么？
+
+<details>
+<summary>核对结果和理由</summary>
+
+先看到工厂 A、工厂 B，再看到应用 B、应用 A。若每层都在调用原方法前记一次日志，之后执行方法时先进入 A，再进入 B。
+
+**换个条件：** 把“定义时”和“调用时”日志分开。若一次也没调用方法，应该只有前四条；否则很可能在装饰阶段提前执行了业务逻辑。
+
+</details>
+
 ## 自测清单
 
 - 能写出方法装饰器（计时/重试/缓存）并解释 descriptor 角色
@@ -623,7 +634,7 @@ function log(target: object, key: string, descriptor: PropertyDescriptor): void 
 - 能配置 `tsconfig.json` 启用装饰器并说明两个选项作用
 - 能用 `reflect-metadata` 实现参数装饰器+方法装饰器协作验证
 - 能写出泛型装饰器并解释 `TypedPropertyDescriptor<T>` 与 `as T` 的作用
-- 能说出装饰器执行顺序（成员从上到下，类从下到上）
+- 能区分同一方法上装饰器表达式的求值顺序和装饰器应用顺序
 
 ## 练习
 

@@ -19,6 +19,19 @@ export default defineConfig({
       social: [{ label: "GitHub", href: "https://github.com/MuyuQ/PyToTS_WEB", icon: "github" }],
       head: [
         {
+          // 必须在渲染前告诉浏览器本站支持明暗两套配色：否则脚本加载前的首帧
+          // 只有自定义属性给出的底色，UA 控件（滚动条/表单/画布）会停在亮色；
+          // 禁用 JS 时更是没有别的信号可用。Starlight 的 ColorSchemeProvider
+          // 会在运行时把 content 改成用户选的 light/dark。
+          tag: "meta",
+          attrs: { name: "color-scheme", content: "light dark" },
+        },
+        {
+          // 移动端浏览器工具栏/状态栏的配色，跟随 tokens.css 的 --surface-page
+          tag: "meta",
+          attrs: { name: "theme-color", content: "#0b0e0f" },
+        },
+        {
           tag: "meta",
           attrs: { property: "og:image", content: "https://muyuq.github.io/PyToTS_WEB/og.png" },
         },
@@ -69,14 +82,22 @@ export default defineConfig({
               var DARK = '#0c0e10';
               var LIGHT = '#f2f3f1';
               function apply() {
+                var root = document.documentElement;
+                var theme = 'light';
                 try {
-                  var theme = localStorage.getItem('starlight-theme');
+                  theme = localStorage.getItem('starlight-theme');
                   if (!theme || theme === 'auto') {
                     theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
                   }
-                  var color = theme === 'dark' ? DARK : LIGHT;
-                  document.documentElement.style.backgroundColor = color;
-                } catch (e) {}
+                } catch (e) {
+                  // localStorage 被禁用（隐私模式/站点数据被拦）：
+                  // 退化为跟随系统偏好，不因为读不到存储就整页停在亮色。
+                  theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                }
+                root.style.backgroundColor = theme === 'dark' ? DARK : LIGHT;
+                // 与 Starlight 的 ThemeProvider 保持一致：构建期写死的
+                // data-theme 由这里按用户偏好改写，避免两份状态互相打架。
+                root.dataset.theme = theme;
               }
               apply();
               document.addEventListener('astro:page-load', apply);
@@ -112,6 +133,7 @@ export default defineConfig({
           label: "课程",
           items: [
             { label: "全部路径", link: "/paths/" },
+            { label: "25 分钟速成", link: "/paths/fast-track/" },
             {
               label: "准备",
               collapsed: true,

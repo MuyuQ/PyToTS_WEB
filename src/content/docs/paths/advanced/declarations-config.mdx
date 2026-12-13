@@ -14,7 +14,7 @@ sidebar:
 
 ## 场景与问题
 
-在 Python 中，类型提示存放在 `.pyi` 存根文件中，配置通过 `pyproject.toml` 或 `mypy.ini` 管理。TypeScript 使用 `.d.ts` 声明文件描述 JavaScript 代码的类型，`tsconfig.json` 控制编译行为。理解这两者对于管理大型项目至关重要。
+编辑器能补全 `quote`，程序运行却说它不存在。先看补全来自函数实现，还是来自 `.d.ts` 声明。它和 Python 的 `.pyi` 存根一样可以描述接口，但不负责提供实现。接着核对 `tsconfig.json` 选中了哪些文件、采用什么输出方式。
 
 ## 类型声明文件
 
@@ -703,6 +703,19 @@ declare module "string-utils" {
 ```
 
 **为什么这么写**：`.d.ts` 只放签名不放实现，`declare module "string-utils"` 把声明挂到模块名上，编译器才能为无类型的 JS 库补出参数与返回值提示。这些声明编译后不会进入产物——运行时执行的仍是那个 JS 库本身，`@types` 包和手写声明都只影响编译期。
+
+</details>
+
+## 迁移实验
+
+为了消除“找不到报价函数”的诊断，有人写了 `declare function quote(n: number): number;`。编译器接受 `quote(10)` 后，运行时还会失败吗？
+
+<details>
+<summary>核对结果和理由</summary>
+
+会。`declare` 只描述已有实现；若运行环境没有加载这个值，调用会抛出 `ReferenceError`。要么显式导入实现，要么确认宿主确实提供它。
+
+**换个条件：** 先做 `npx tsc --noEmit`，再在目标环境验证真实调用。这两步分别核对声明契约和实现是否存在，不能互相替代。
 
 </details>
 

@@ -31,7 +31,7 @@ Python 开发者可以这样理解：
 
 | Python            | TypeScript     | 说明                |
 | ----------------- | -------------- | ------------------- |
-| 运行时类型检查    | 编译时类型检查 | 错误提前发现        |
+| 可选静态检查      | 静态类型检查   | 错误提前发现        |
 | 可选类型注解      | 可选类型注解   | 都支持渐进式采用    |
 | `mypy` 第三方工具 | 内置类型检查器 | TypeScript 开箱即用 |
 
@@ -77,7 +77,7 @@ function createUser(data: User): User {
 createUser({ id: 1, name: "Alice" }); // 缺少 email，编译错误
 ```
 
-接口定义即文档，不需要额外的文档维护。
+接口写明了字段和类型；金额单位、错误条件和示例仍需要文字说明。
 
 ## TypeScript vs JavaScript
 
@@ -101,7 +101,7 @@ def add(a: int, b: int) -> int:
 
 add("1", "2") # 运行正常，返回 "12"（mypy 会警告）
 `}
-  ts={`// TypeScript - 类型检查是强制的
+  ts={`// TypeScript - 使用 tsc 进行类型检查
 function add(a: number, b: number): number {
 return a + b;
 }
@@ -110,22 +110,23 @@ add("1", "2"); // 编译错误
 `}
 />
 
-## 谁在使用 TypeScript
+## 从哪里开始
 
-- **Microsoft**：VS Code、TypeScript 本身
-- **Google**：Angular、Google Cloud Console
-- **Meta**：React 文档、部分内部工具
-- **Airbnb**：前端代码库
-- **Slack**：桌面应用
+这是准备阶段的导言，不算入 22 节正课。先看[检查器和运行时](typescript-intro/)，再用[第一个项目](setup/)验证错误能被发现。
+
+## 迁移实验
+
+函数签名写着 `cents: number`。同事认为只要加上这个标注，接口传来的字符串 `"9900"` 就会自动转为数字。能用一个例子推翻吗？
+
+<details>
+<summary>核对结果和理由</summary>
+
+把两个值各自加上 `1`。数字 `9900 + 1` 得 `9901`，字符串 `"9900" + 1` 得 `"99001"`。注解不会生成转换代码；若传值来自外部，先验证再计算。
+
+**换个条件：** 只想先试一笔订单，可走[25 分钟速成](../fast-track/)；准备看懂诊断，先读 [TS 与 JS 的差别](typescript-intro/)。
+
+</details>
 
 ## 下一步
 
-准备好开始学习了吗？接下来会介绍：
-
-1. TypeScript 与 JavaScript 的详细对比
-2. 开发环境搭建
-3. 第一个 TypeScript 程序
-
----
-
-**建议**：如果时间有限，可以先跳到[开发环境准备](setup/)直接动手实践。
+[进入第一课：TS 与 JS 对比](typescript-intro/)

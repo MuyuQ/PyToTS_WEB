@@ -14,35 +14,21 @@ sidebar:
 
 import CodeCompare from "../../../../components/CodeCompare.astro";
 
-## 为什么这个很重要
+## 两个请求，应该等几次
 
-想象你在餐厅点外卖...
+查库存与查会员等级彼此独立，先等一个再发另一个，会把两段等待时间相加。若第二次请求依赖第一次返回的订单号，就必须先拿到编号。决定并发方式的是数据依赖，不是代码里出现了几个 `await`。
 
-**同步方式（Python 默认）**：
-你站在柜台前等，外卖不到不吃午饭。这期间你什么都做不了，只能盯着出餐口发呆。
+调用 Python 的 `async def` 函数通常先得到协程对象，等待或调度它才会执行函数体。调用 JavaScript 的 `async` 函数会立即执行，直到遇到第一个暂停点，并向调用方返回 Promise。
 
-**异步方式（TypeScript 原生）**：
-你点了外卖，拿了号码牌，回工位继续写代码。外卖好了，餐厅打电话（Promise resolved），你去取餐。如果外卖卖完了（Promise rejected），你选择改吃泡面或退款。
+## 核心概念
 
-这就是同步和异步的核心区别：**等待的时候能不能做别的事**。
+| 关系                 | Python                                | TypeScript           |
+| -------------------- | ------------------------------------- | -------------------- |
+| 下一步依赖上一步     | 先 `await` 拿到结果                   | 先 `await` 拿到结果  |
+| 独立请求都要成功     | `asyncio.gather`                      | `Promise.all`        |
+| 想逐个查看成功或失败 | `gather(..., return_exceptions=True)` | `Promise.allSettled` |
 
-Python 有 `asyncio` 库支持异步，但默认是同步执行。JavaScript/TypeScript 天生异步，几乎所有 I/O 操作都是异步的。
-
----
-
-## 核心概念：用类比理解
-
-| 概念               | 类比           | 说明                                                |
-| ------------------ | -------------- | --------------------------------------------------- |
-| **Promise**        | 外卖订单       | 已下单 pending → 送到了 fulfilled → 送不了 rejected |
-| **async/await**    | 等外卖的标记   | async 函数可以"暂停"等外卖送到                      |
-| **回调函数**       | 留电话号码     | "外卖到了打这个电话"                                |
-| **Event Loop**     | 餐厅服务员     | 轮流服务每桌客人，不让一桌等太久                    |
-| **.then()**        | 订单后续操作   | 送到了就吃，送不了就投诉                            |
-| **Promise.all()**  | 同时点多家外卖 | 等所有外卖都到了再开饭                              |
-| **Promise.race()** | 谁先到吃谁     | 多家外卖比赛，先到的赢                              |
-
----
+最后一行的结果格式不同：Python 把异常对象放进结果序列，JS 返回带 `status` 的对象。两边都要逐个检查，不能把失败项直接加总。
 
 ## Python 回顾
 
@@ -91,8 +77,8 @@ async function main(): Promise<string[]> {
   return results;
 }
 
-// 运行（自动启动事件循环）
-main();
+// 调用异步入口，处理未预期的拒绝
+main().catch(console.error);
 ```
 
 **TypeScript 异步要点**：
@@ -146,7 +132,7 @@ Python 需要手动启动事件循环，TypeScript 浏览器/Node 自动运行�
 asyncio.run(main())
 `}
   ts={`// TypeScript：直接调用就行
-main();
+main().catch(console.error);
 `}
 />
 
@@ -407,6 +393,19 @@ async function getAllUsers(): Promise<{ id: number; name: string }[]> {
 </details>
 
 ---
+
+## 迁移实验
+
+查会员等级需要 80 毫秒，查库存需要 120 毫秒，两项独立。最终报价需要两者的结果，再花 30 毫秒。忽略调度开销，逐项等待和先同时发起各需多少时间？
+
+<details>
+<summary>核对结果和理由</summary>
+
+串行约 230 毫秒；并发约 `max(80, 120) + 30 = 150` 毫秒。用 `const [tier, stock] = await Promise.all([getTier(), getStock()])`，之后再请求报价。
+
+**换个条件：** 若库存查询需要会员等级，原先的并发就不成立。若一次请求失败，也不能假设另外一次已被取消。
+
+</details>
 
 ## 自测清单
 

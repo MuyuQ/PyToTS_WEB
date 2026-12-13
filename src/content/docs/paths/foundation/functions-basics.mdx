@@ -12,20 +12,9 @@ sidebar:
   order: 2
 ---
 
-## 为什么这个很重要
+## 调用方需要什么结果
 
-你写了一个处理订单的函数，Python 版本运行得好好的。移植到 TypeScript 后，编译器突然报错：
-
-```
-Parameter 'discount' implicitly has an 'any' type.
-Argument of type 'string | undefined' is not assignable to parameter of type 'number'.
-```
-
-你盯着屏幕发愣："明明 Python 里一行代码就能搞定，为什么 TypeScript 这么啰嗦？"
-
-问题出在这里：Python 的函数像一台"自由咖啡机"——什么都往里扔，运行时才告诉你"这不能放茶叶"。TypeScript 的函数则是一台"带说明书的咖啡机"——机器上贴着标签，只接受咖啡豆，投茶叶会被拒绝。
-
-这意味着什么？**你在写代码时就能发现问题，而不是等到用户下单时才崩溃。**
+同一段报价逻辑既要给页面展示，也要给订单求和。若函数只打印运费，页面上看着没错，调用方却拿不到数字。先写出接口：输入是整数分，输出是运费分，免邮返回 0。再用“差一分”和“刚好达标”两个样例检验。
 
 ## 核心概念
 
@@ -410,6 +399,19 @@ const area2 = calculateArea("rectangle", { width: 4, height: 6 });
 ```
 
 **为什么这么写**：Python 里用 `**kwargs` 或一个 dict 就能装下不同形状的参数，TypeScript 必须先把形状写进类型系统。这里用两个 `interface` 加联合类型 `ShapeParams` 描述入参，再用 `in` 收窄到具体分支，编译器才允许访问 `radius` / `width`。`shape` 这个字符串参数与 `params` 的分支是两套判断，收窄条件里都写上才安全。
+
+</details>
+
+## 迁移实验
+
+规则是“满 9900 分免邮，否则 600 分”。函数只负责计算。有人在免邮分支写了 `console.log(0)`，另一支写 `return 600`。调用方对结果求和会发生什么？
+
+<details>
+<summary>核对结果和理由</summary>
+
+打印不是返回。免邮分支实际得到 `undefined`，直接参与加法可能得到 `NaN`。给函数标明 `: number` 并开启严格检查，让缺少返回值的问题在运行前暴露。
+
+**换个条件：** 写成 `function fee(cents: number): number { return cents >= 9900 ? 0 : 600; }`，再分别验证 9899、9900 和 9901。
 
 </details>
 

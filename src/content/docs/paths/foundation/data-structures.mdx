@@ -12,50 +12,19 @@ sidebar:
   order: 4
 ---
 
-## 为什么这个很重要
+## 一笔记录和一张索引表
 
-你在 Python 里用 `dict` 用得好好的，转到 TypeScript 后：
+单笔报价的字段固定：`{ id: "0007", cents: 9900 }`，适合用对象。想按任意订单号查报价，则用 `Map<string, number>` 比反复查数组方便。若只关心某个号是否出现过，就不必连金额一起存，`Set<string>` 足够。
 
-```typescript
-const user = { name: "Alice" };
-user["age"] = 25; // ❌ 类型检查报错！
-```
+## 结构选型
 
-或者更崩溃的：
-
-```typescript
-const scores = {};
-scores.math = 90; // ❌ 还是不行！
-scores["english"] = 85; // ❌ 也不行！
-```
-
-为什么？TypeScript 说：`{}` 类型上不存在属性 `math`。
-
-**真实痛点**：
-
-1. Python 的 `dict` 想加什么键就加什么，TypeScript 的 Object 却要提前定义好结构
-2. Python 的 `tuple` 只是"不可变列表"，TypeScript 的 tuple 却会检查每个位置的类型
-3. Python 一个 `dict` 搞定所有键值对场景，TypeScript 却要分 Object 和 Map
-
-数据结构是代码的基石，理解差异能让你少踩很多坑。
-
----
-
-## 用类比理解数据结构
-
-把数据结构想象成不同的容器：
-
-| 数据结构   | 类比       | 特点                                 |
-| ---------- | ---------- | ------------------------------------ |
-| **Array**  | 书架       | 可以放书、取书、加书，灵活可变       |
-| **Object** | 档案柜     | 每个抽屉有固定标签，不能随便加新抽屉 |
-| **Map**    | 万能储物柜 | 什么都能存，钥匙可以是任何类型       |
-| **Set**    | 集邮册     | 每张邮票只放一次，重复的不要         |
-| **Tuple**  | 定制盒子   | 固定格子，每个格子放什么早就设计好了 |
-
-> **关键差异**：Python 的 `dict` 像万能储物柜（Map），什么键都能加。TypeScript 的 Object 像档案柜，结构要先设计好。
-
----
+| 需求         | Python    | TypeScript | 最容易漏掉的差异                                  |
+| ------------ | --------- | ---------- | ------------------------------------------------- |
+| 维持输入顺序 | list      | Array      | 查找失败时 `list.index` 抛错，`indexOf` 返回 -1。 |
+| 按键查价     | dict      | Map        | 下标缺键与 `get` 的缺省语义不同。                 |
+| 固定字段     | TypedDict | 对象类型   | 两边的静态描述都不直接校验外部 JSON。             |
+| 固定位置     | tuple     | 元组       | TS 元组默认仍能写入，用 readonly 限制修改。       |
+| 去重         | set       | Set        | 两个内容相同的 JS 对象可能是不同的引用。          |
 
 ## Python 回顾
 
@@ -100,7 +69,7 @@ const user: { name: string; age: number; email: string } = {
   age: 25,
   email: "alice@example.com",
 };
-console.log(user.name); // 注意：使用点号访问，不是方括号
+console.log(user.name); // 已知属性也可写成 user["name"]
 
 // 想加新字段？需要先在类型里定义
 interface UserWithPhone {
@@ -291,7 +260,7 @@ obj["age"] = "25"; // ❌ 编译错误！类型 "{ name: string }" 上不存在�
 map.set("age", "25"); // ✅ 正常运行
 ```
 
-**原因**：Object 的类型在定义时就固定了，不能动态添加属性。Map 是专门为动态键值对设计的。
+**原因**：这里推断出的类型只有 `name` 属性，严格检查时不能直接按 `age` 写入。不是 JavaScript 对象天生不能加字段。先声明可选属性或索引签名也能动态写入；需要非字符串键和专门的增删查接口时再考虑 `Map`。
 
 </details>
 
@@ -321,23 +290,21 @@ function countWords(words: string[]): { [key: string]: number } {
 <summary>答案</summary>
 
 ```typescript
-// ❌ 错误：counts 类型是 {}，没有索引签名
-const counts = {}; // 类型推断为 {}，不能有属性
-
-// ✅ 修复方式 1：添加类型注解
-const counts: { [key: string]: number } = {};
-
-// ✅ 修复方式 2：使用 Record 类型
-const counts: Record<string, number> = {};
-
-// ✅ 修复方式 3：使用 Map
-const counts = new Map<string, number>();
-for (const word of words) {
-  counts.set(word, (counts.get(word) || 0) + 1);
+function countWords(words: string[]): Record<string, number> {
+  const counts = new Map<string, number>();
+  for (const word of words) {
+    counts.set(word, (counts.get(word) ?? 0) + 1);
+  }
+  // 函数返回普通对象，不能把 Map 实例直接当作这个返回值。
+  return Object.fromEntries(counts);
 }
+
+console.log(countWords(["tea", "tea", "rice"])); // { tea: 2, rice: 1 }
 ```
 
-**关键点**：`const counts = {}` 的类型是 `{}`（空对象），不是"可以有任何属性的对象"。要支持动态键，需要显式声明索引签名。
+**关键点**：`const counts = {}` 没有字符串索引签名，严格模式下不能直接用任意字符串索引。若输入键来自已知范围，也可以声明 `const counts: Record<string, number> = {}`，或使用等价的 `{ [key: string]: number }` 类型。类型标注不会自动创建缺失的值。
+
+本例把中间统计和返回格式分开。`Map` 在运行时保存键值对；`Record` 只在编译时描述对象形状。传给需要普通 JSON 对象的调用方时，先转换字符串键的映射，再序列化。若键本身是对象，这种转换无法保留它的身份。
 
 </details>
 
@@ -404,6 +371,19 @@ console.log(emails); // Set {2} {"alice@example.com", "bob@example.com"}
 | 动态数据 | `dict` 一把梭  | 需要区分 Object/Map |
 
 ---
+
+## 迁移实验
+
+已有报价 `new Map([["A", 0], ["B", 600]])`。读取 A 与从未登记的 C，怎样避免两者都显示为“暂无报价”？同一订单可能更新多次。
+
+<details>
+<summary>核对结果和理由</summary>
+
+`get("A")` 得 0，`get("C")` 得 `undefined`。不要用真假判断。这里只存数字，可检查返回值是否为 `undefined`；如果允许存入 `undefined`，改用 `has` 判断键是否存在。
+
+**换个条件：** 执行 `set("A", 600)` 后表中仍只有两条记录。若要保留历史，应另存每次变更，而不是把新值覆盖到同一个键。
+
+</details>
 
 ## 自测清单
 

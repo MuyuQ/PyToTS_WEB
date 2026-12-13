@@ -1,0 +1,140 @@
+---
+import { studyMaps } from "../data/study-maps";
+
+interface Props {
+  slug: string;
+  hasLab: boolean;
+}
+
+const { slug, hasLab } = Astro.props;
+const map = studyMaps[slug];
+---
+
+{
+  map && (
+    <div class="study-aid" data-pagefind-ignore>
+      <details class="study-map">
+        <summary>思维导图与知识点总结</summary>
+        <figure>
+          <figcaption>{map.focus}</figcaption>
+          <ul>
+            {map.branches.map(([label, explanation]) => (
+              <li>
+                <strong>{label}</strong>
+                <span>{explanation}</span>
+              </li>
+            ))}
+          </ul>
+        </figure>
+        <p>
+          <strong>记住这一点：</strong>
+          {map.takeaway}
+        </p>
+      </details>
+      {hasLab && <a href="#迁移实验">先做迁移实验 →</a>}
+    </div>
+  )
+}
+
+<style>
+  .study-aid {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 1rem;
+    margin-top: 1rem;
+    border-block: 1px solid var(--border-default);
+    color: var(--text-strong);
+    font-size: 0.9375rem;
+  }
+  .study-map {
+    min-width: 0;
+  }
+  .study-map[open] {
+    width: 100%;
+  }
+  .study-map summary,
+  .study-aid a {
+    display: list-item;
+    cursor: pointer;
+    padding-block: 0.7rem;
+    color: var(--text-strong);
+    font-weight: 600;
+  }
+  .study-aid a {
+    display: block;
+    text-underline-offset: 0.2em;
+  }
+  .study-map summary::marker {
+    color: var(--lang-ts);
+  }
+  .study-map summary:focus-visible,
+  .study-aid a:focus-visible {
+    outline: 2px solid var(--text-strong);
+    outline-offset: 2px;
+  }
+  figure {
+    margin: 0.6rem 0;
+    overflow-wrap: anywhere;
+    line-height: 1.55;
+  }
+  figcaption {
+    margin: 0;
+    padding: 0.55rem 1rem;
+    width: fit-content;
+    max-width: 100%;
+    border: 1px solid var(--border-strong);
+    border-left: 4px solid var(--lang-ts);
+    background: var(--surface-raised);
+    font-weight: 700;
+    font-size: 1rem;
+    color: var(--text-strong);
+  }
+  ul {
+    margin: 0 0 0 1.2rem;
+    padding: 0;
+    display: grid;
+    list-style: none;
+  }
+  li {
+    position: relative;
+    display: grid;
+    gap: 0.1rem;
+    padding: 0.75rem 0 0 1.25rem;
+    line-height: 1.6;
+  }
+  li::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0.85rem;
+    height: 1.5rem;
+    border-left: 1px solid var(--border-strong);
+    border-bottom: 1px solid var(--border-strong);
+  }
+  li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 1.5rem;
+    bottom: 0;
+    left: 0;
+    border-left: 1px solid var(--border-strong);
+  }
+  span {
+    color: var(--text-muted);
+  }
+  p {
+    margin: 1rem 0;
+    font-size: 0.9375rem;
+    overflow-wrap: anywhere;
+    line-height: 1.7;
+  }
+  @media (min-width: 45rem) {
+    li {
+      grid-template-columns: minmax(5rem, 1fr) 5fr;
+      gap: 1rem;
+    }
+  }
+</style>

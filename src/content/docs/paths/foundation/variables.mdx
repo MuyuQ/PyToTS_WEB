@@ -12,20 +12,9 @@ sidebar:
   order: 1
 ---
 
-## 为什么这个很重要
+## 一个编号，为什么算出了两个结果
 
-上周，小王在生产环境修了一个"简单"的 bug。代码大概是这样：
-
-```python
-def calculate_discount(price):
-    # 某处代码意外把 price 改成了字符串
-    price = str(price)  # 调试时加的，忘记删
-    return price * 0.9   # 运行时才报错
-```
-
-Python 运行到这行才报错。如果用 TypeScript，编辑器里就会画红线提醒你。
-
-**类型系统就像交通规则**。Python 是"大家自觉遵守"，出事才知道。TypeScript 是"红绿灯 + 摄像头"，违规立刻提醒。虽然等红灯有点烦，但能避免事故。
+订单号是 `"0007"`，到账金额是 `9900` 分。两者看起来都由数字组成，但订单号要逐字比对，金额要参与运算。把编号转为数字，会和 `"7"` 混成同一个值；把金额留成字符串，在 JS 中执行 `"9900" + 1` 会得到 `"99001"`。先决定一个值需要哪些操作，再决定用哪个类型。
 
 ## Python 回顾
 
@@ -49,13 +38,13 @@ TypeScript 有两种写法：显式声明或类型推断。
 
 ```typescript
 // 显式声明（告诉 TypeScript 类型）
-let name: string = "Alice";
+let displayName: string = "Alice";
 let age: number = 25;
 let height: number = 1.75;
 let isStudent: boolean = true;
 
 // 类型推断（让 TypeScript 自己猜，更常用）
-let name2 = "Alice"; // TypeScript 推断为 string
+let displayName2 = "Alice"; // TypeScript 推断为 string
 let age2 = 25; // 推断为 number
 
 // const 用于常量
@@ -69,10 +58,10 @@ const GREETING = "Hello";
 
 ### 1. 变量声明关键字
 
-| Python   | TypeScript | 说明         |
-| -------- | ---------- | ------------ |
-| 直接赋值 | `let`      | 可变变量     |
-| 无对应   | `const`    | 不可变的常量 |
+| Python   | TypeScript | 说明               |
+| -------- | ---------- | ------------------ |
+| 直接赋值 | `let`      | 可变变量           |
+| 无对应   | `const`    | 不能重新赋值的绑定 |
 
 ```typescript
 let count = 0;
@@ -84,13 +73,19 @@ MAX_SIZE = 200; // ❌ 报错：const 不能重新赋值
 
 ### 2. 数字类型统一
 
-Python 区分 `int` 和 `float`，TypeScript 统一为 `number`：
+Python 区分 `int` 和 `float`。日常的整数和小数在 TypeScript 里通常都写成 `number`：
 
 ```typescript
 let x: number = 5; // 整数
 let y: number = 5.0; // 浮点数
 // 都是 number 类型，没有区别
 ```
+
+:::note[订单号为什么不能直接转成 number？]
+Python 的 `int` 可以表示任意精度的整数；JavaScript 的 `number` 只能保证在 `-(2 ** 53 - 1)` 到 `2 ** 53 - 1` 内精确区分所有整数。比如文本编号 `"9007199254740993"` 转成 `number` 后，会和 `9007199254740992` 撞在一起。
+
+不参与计算的编号从接口开始就用字符串传输，顺便保留前导零。需要精确整数运算时，可用 `BigInt("9007199254740993")`。先转成 `number` 再转 `bigint`，已经丢掉的位不会回来；写入普通 JSON 前需要约定字符串等表示方式。
+:::
 
 ### 3. 类型不能随意改变
 
@@ -107,19 +102,9 @@ flexible = 123; // ✅ 合法
 
 **类比**：Python 变量像便利贴，想贴什么贴什么。TypeScript 变量像带标签的盒子，贴了"书"的标签就不能装衣服。
 
-## 开发者对话
+## 修改变量，还是修改对象
 
-🐍 **Python 开发者**：TypeScript 这么严格，写代码不是很慢吗？
-
-🦀 **TS 开发者**：刚开始确实慢一点。但想想你花在调试 `TypeError: can't multiply sequence by non-int` 上的时间。TypeScript 把这些错误提前到写代码时就发现了。
-
-🐍 **Python 开发者**：那我定义变量每次都要写类型？
-
-🦀 **TS 开发者**：不用！TypeScript 会自动推断。`let name = "Alice"` 就知道是 string。只有类型不明确时才需要显式写。
-
-🐍 **Python 开发者**：`const` 和 `let` 怎么选？
-
-🦀 **TS 开发者**：默认 `const`。就像 Python 的命名约定：全大写是常量。TypeScript 用关键字强制执行这个约定。只有循环计数器、累加器这些才用 `let`。
+`const items: number[] = []` 不允许给 `items` 重新赋值，但仍允许 `items.push(1)`。Python 的大写常量名是约定；TypeScript 的 `const` 管的是绑定而不是对象内部。
 
 ## 试试看
 
@@ -169,22 +154,15 @@ let username = "admin";
 username = "guest"; // ✅ 现在合法了
 
 // 方案 2：保持 const，用新变量
-const username = "admin";
+const initialUsername = "admin";
 const currentUsername = "guest"; // ✅ 用新变量存储
 ```
 
 </details>
 
-## 优势对比
+## 哪些错误能提前看到
 
-| 特性     | Python             | TypeScript |
-| -------- | ------------------ | ---------- |
-| 类型声明 | 可选（Type Hints） | 可选但推荐 |
-| 类型检查 | 运行时             | 编译时     |
-| 自动补全 | 有限               | 强大       |
-| 重构安全 | 较低               | 高         |
-
-**一句话总结**：Python 在运行时发现问题，TypeScript 在写代码时就提醒你。
+启用 mypy 的 Python 项目也可以在运行前发现类型错误。比较两段程序时先看注解是否足够精确，再看检查器检查了哪些文件。外部输入仍然要验证。
 
 ## 练习
 
@@ -211,6 +189,19 @@ let attempts: number = 3;
 
 </details>
 
+## 迁移实验
+
+同一条记录有编号 `"0007"`、金额 `9900` 分、可以追加的备注列表。分别选什么类型？如果三者都用 `const`，还能加备注吗？
+
+<details>
+<summary>核对结果和理由</summary>
+
+编号用 `string`，转数字后会丢掉前导零。金额用 `number` 并校验是安全整数。`const notes: string[] = []` 可以执行 `notes.push("已核对")`，不允许 `notes = []`。
+
+**换个条件：** 改用 `readonly string[]` 再试 `push`。此时静态检查会拒绝写入；这仍不等于在运行时冻结数组。
+
+</details>
+
 ## 自测清单
 
 - 能用 `const` / `let` 声明变量并说明默认选 `const` 的理由
@@ -231,8 +222,8 @@ let attempts: number = 3;
 
 ```typescript
 // ❌ 避免
-let data: any = fetchData();
-data.whatever(); // 编译通过，运行时可能崩溃
+let unchecked: any = fetchData();
+unchecked.whatever(); // 编译通过，运行时可能崩溃
 
 // ✅ 更安全
 let data: unknown = fetchData();

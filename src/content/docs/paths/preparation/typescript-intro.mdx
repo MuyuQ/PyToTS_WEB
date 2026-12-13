@@ -48,14 +48,12 @@ value = "hello"; // 错误：不能将类型 "string" 分配给类型 "number"
 TypeScript 可以自动推断类型，不需要每次都显式声明：
 
 ```typescript
-let name = "Alice"; // 推断为 string
+let displayName = "Alice"; // 推断为 string
 let age = 25; // 推断为 number
 let items = [1, 2, 3]; // 推断为 number[]
 
-// 但显式声明更清晰
-let name: string = "Alice";
-let age: number = 25;
-let items: number[] = [1, 2, 3];
+// 空数组暂时没有元素可供推断，可以主动注明类型
+const orderIds: string[] = [];
 ```
 
 ## 接口 vs JavaScript 对象
@@ -175,31 +173,11 @@ function process(value: string | number) {
 
 ## 编译时 vs 运行时
 
-| 检查时机 | JavaScript | TypeScript       |
-| -------- | ---------- | ---------------- |
-| 编辑器   | 无提示     | 即时错误提示     |
-| 编译时   | 不适用     | 类型错误阻断编译 |
-| 运行时   | 可能报错   | 编译后无类型检查 |
+`tsc` 会给出类型诊断，但[默认未启用 noEmitOnError](https://www.typescriptlang.org/tsconfig/noEmitOnError.html)，所以有错误时仍可能输出 JS。检查阶段可运行 `npx tsc --noEmit`；需要阻止有错的构建产出文件，则设置 `noEmitOnError: true`。JavaScript 项目也可通过编辑器、JSDoc 和 `checkJs` 获得静态检查。
 
 ## 性能影响
 
-TypeScript 编译为 JavaScript 后，运行时性能与原生 JavaScript 相同：
-
-- 类型信息在编译时被移除
-- 无额外的运行时开销
-- 生成的代码可以优化
-
-```typescript
-// TypeScript
-function add(a: number, b: number): number {
-  return a + b;
-}
-
-// 编译后的 JavaScript
-function add(a, b) {
-  return a + b;
-}
-```
+`function add(a: number, b: number): number { return a + b; }` 里的参数与返回类型在生成 JS 时会被擦除。接口也不会在运行时逐项校验数据。普通枚举等特性可能生成额外代码；不要把纯类型标注的结论套到所有语法上。
 
 ## 迁移策略
 
@@ -249,6 +227,19 @@ value = 1;
 
 </details>
 
+## 迁移实验
+
+比较两处边界：直接调用 `fee("9900")` 和把接口数据写成 `const n = raw as number` 后再调用 `fee(n)`。若 `fee` 只接受数字，哪种写法一定能在检查阶段暴露这个错误？假设 `raw` 的静态类型是 `unknown`。
+
+<details>
+<summary>核对结果和理由</summary>
+
+第一种。第二种断言只是让检查器按数字看待 `raw`；运行时仍可能是字符串。断言不会像 `Number(raw)` 那样转换，而转换也不等于校验。
+
+**换个条件：** 把断言删掉，改成 `typeof raw === "number"` 再调用；想知道非整数怎么办，见[类型守卫](../../advanced/type-guards/)。
+
+</details>
+
 ## 自测清单
 
 - 能说清 TypeScript 与 JavaScript 的关系、编译后发生什么
@@ -256,7 +247,7 @@ value = 1;
 - 能解释类型推断把首次赋值变成约束
 - 能区分 `interface` 与运行时对象字面量
 - 能说明 `unknown` 为什么需要收窄后才能使用
-- 能解释「类型在编译时擦除、运行时无开销」
+- 能举出一个被擦除的类型标注和一个需要运行时校验的例子
 
 ## 下一步
 

@@ -1,0 +1,126 @@
+---
+title: 25 分钟速成：把一笔运费从 Python 搬到 TypeScript
+description: 从一张订单出发，写出同一套计费规则，先预测边界结果，再验证两种实现。
+kind: page
+---
+
+import CodeCompare from "../../../components/CodeCompare.astro";
+
+目标：同一笔订单交给两段程序，返回相同的运费；错的输入，两边都拒绝。**估时 25 分钟**，会读简单的 Python 条件判断就能开始。可直接在纸上预测，不必安装依赖。想实际运行，先看[开发环境准备](../preparation/setup/)。
+
+## 先读订单 · 3 分钟
+
+商品标价 101 元，用券减 2 元。店铺规则是**券后满 99 元免运费**，否则运费 6 元。接口已经算好券后金额，本题只算运费。金额均为整数分，订单号 `"0007"` 只是标识，不参与计算。
+
+先写下三笔订单的运费：`9899`、`9900`、`9901` 分。再想一想：`0` 分算免邮吗？
+
+<details>
+<summary>看四个预期结果</summary>
+
+依次返回 `600`、`0`、`0`、`600`。差一分钱的两笔订单可以区分 `>` 和 `>=`。金额为零和运费为零是两件不同的事。
+
+</details>
+
+## 写一个只管计算的函数 · 5 分钟
+
+先假设输入已经校验。遮住 TypeScript 一侧，试着翻译左边的函数。两种实现都**返回**运费，不打印、不修改订单。
+
+<CodeCompare
+  py={`def fee(cents: int) -> int:
+    return 0 if cents >= 9900 else 600`}
+  ts={`function fee(cents: number): number {
+  return cents >= 9900 ? 0 : 600;
+}`}
+/>
+
+试着把 `>=` 改成 `>`：上面四项中，只有哪一项会失败？如果没有一项能发现这个错误，说明样例选得还不够好。
+
+## 保住零值 · 4 分钟
+
+同事想给“未报价”设置默认运费 600 分，把结果写成 `fee(9900) || 600`。先猜它返回多少，再展开。
+
+<details>
+<summary>为什么免邮订单又收了 6 元？</summary>
+
+`||` 把合法的 `0` 当成假值，结果变成 `600`。这里 `fee` 总会返回数值，可以直接用它的返回值。
+
+只有报价**可能缺失**时才需要回退。Python 用 `600 if quote is None else quote`，TypeScript 用 `quote ?? 600`。分别用“零”和“缺失”验证：结果应为 0 和 600。
+
+</details>
+
+## 把外部数据挡在门口 · 7 分钟
+
+接口偶尔把 `9900` 发成字符串。约定**不自动转换**：仅接收非负的安全整数分；错误类型、负数、非整数和越界值一律拒绝。两边都从未经信任的值开始，检查后才调用上面的 `fee`。
+
+<CodeCompare
+  py={`def quote(raw: object) -> int:
+    if type(raw) is not int:
+        raise ValueError("金额格式错误")
+    if not 0 <= raw <= 2**53 - 1:
+        raise ValueError("金额超界")
+    return fee(raw)`}
+  ts={`function quote(raw: unknown): number {
+  if (typeof raw !== "number" ||
+      !Number.isSafeInteger(raw) ||
+      raw < 0) {
+    throw new Error("金额无效");
+  }
+  return fee(raw);
+}`}
+/>
+
+**为什么不只写类型？** 注解约束的是被检查的代码，不会验证服务器实际发来的值。Python 中 `bool` 是 `int` 的子类，示例特意用 `type(raw) is int` 排除布尔值；JS 的 `number` 既能表示整数也能表示小数，所以还要检查安全整数。
+
+这里约定上游按整数形式传输，例如 `9900`。Python 的 `9900.0` 是浮点数，按此契约拒绝；JS 解析后它与 `9900` 相同。若必须区分原始写法，要在数字被解析前检查文本。
+
+## 独立验收 · 6 分钟
+
+把两段函数按顺序放进各自的文件。逐项核对：四个有效金额的结果与开头一致；字符串、布尔值、负数、小数和超过安全范围的整数都要失败。
+
+<details>
+<summary>展开双语验收代码</summary>
+
+<CodeCompare
+  py={`good = [9899, 9900, 9901, 0]
+want = [600, 0, 0, 600]
+assert list(map(quote, good)) == want
+for x in ["9900", True, -1, 0.5, 2**53]:
+    try:
+        quote(x)
+    except ValueError:
+        continue
+    raise AssertionError(x)
+print("9 项通过")`}
+  ts={`const good = [9899, 9900, 9901, 0];
+const want = [600, 0, 0, 600];
+good.forEach((x, i) => {
+  if (quote(x) !== want[i]) throw Error("运费");
+});
+const bad = ["9900", true, -1, 0.5, 2**53];
+for (const x of bad) {
+  let failed = false;
+  try { quote(x); } catch { failed = true; }
+  if (!failed) throw Error("未拒绝错误金额");
+}
+console.log("9 项通过");`}
+/>
+
+正常运行两边都输出 `9 项通过`。把比较符改错或拿掉一个输入检查，确认对应样例能拦住错误，再改回去。Python 请用默认模式，`-O` 会移除 `assert`。
+
+</details>
+
+**最后一问**：若改成满 120 元免邮，哪些地方要改？先独立列出需要补的三笔订单。
+
+<details>
+<summary>对照迁移结果</summary>
+
+把比较门槛改成 `12000` 分，增加 `11999 → 600`、`12000 → 0`、`12001 → 0` 三项。旧的 `9900` 和 `9901` 现在都应收 600 分，不能保留旧期望值。错误输入的处理不变。
+
+</details>
+
+## 哪一步卡住，就从哪里接着学
+
+- **单位、零值或边界判断错了**：[变量](../foundation/variables/) → [控制流](../foundation/control-flow/)。
+- **函数能跑，遇到不规范输入就出错**：[类型系统](../migration/types/) → [类型守卫](../advanced/type-guards/)。
+- **要把同步报价换成远端报价**：[异步](../migration/async/) → [错误处理](../migration/error-handling/)。试着解释“免邮”和“请求失败”能否都返回 0。
+- **九项都过了**：做[编程测验](../../practice/quiz/)或回到[完整路径](../)。本页是速成练习，不计入 22 节正课的完成进度。

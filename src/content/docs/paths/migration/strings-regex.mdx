@@ -14,41 +14,9 @@ sidebar:
 
 import CodeCompare from "../../../../components/CodeCompare.astro";
 
-## 为什么这个很重要
+## 查找一段数字，还是验证整个编号
 
-处理用户输入、解析日志、提取数据...字符串操作是日常开发中最常见的任务之一。
-
-Python 开发者习惯了 f-string 的简洁：
-
-```python
-name = "Alice"
-age = 25
-message = f"{name} is {age} years old"
-```
-
-转到 TypeScript 后，发现没有 f-string，第一反应可能是：
-
-```typescript
-// ❌ TypeScript 没有 f-string！
-const message = f"{name} is {age} years old"; // 语法错误
-```
-
-正则表达式更让人头疼。Python 用 `re` 模块，JavaScript 用内置 `RegExp`，方法名和返回值都不一样：
-
-```python
-# Python
-import re
-matches = re.findall(r'\d+', "a1b2c3")  # ['1', '2', '3']
-```
-
-```typescript
-// TypeScript
-const matches = "a1b2c3".match(/\d+/g); // ['1', '2', '3']
-```
-
-看起来差不多？但返回值类型、空匹配的处理、命名捕获组...处处是坑。
-
----
+`"订单 0007"` 中能找到四位数字，却不是一个合格的四位订单号。先问清任务是提取、整串匹配还是替换，再选函数。翻译格式化代码时也要保留原始编号，不能先丢掉前导零再拼接。
 
 ## 核心概念
 
@@ -452,30 +420,21 @@ const cleanText = text.trim();
 ### 7. 字符串遍历
 
 <CodeCompare
-  py={`# Python: 直接遍历
+  py={`# 直接遍历
 for char in "hello":
     print(char)
-
 # 带索引
-
 for i, char in enumerate("hello"):
-print(i, char)
-`}
-  ts={`// TypeScript: for...of
+    print(i, char)`}
+  ts={`// 直接遍历
 for (const char of "hello") {
-console.log(char);
+  console.log(char);
 }
-
-// 带索引
-for (let i = 0; i < "hello".length; i++) {
-console.log(i, "hello"[i]);
-}
-
-// 或者用 entries
-[..."hello"].entries().forEach(([i, char]) => {
-console.log(i, char);
-});
-`}
+// 先按码点展开，再带上索引
+const chars = [..."hello"];
+for (const [i, char] of chars.entries()) {
+  console.log(i, char);
+}`}
 />
 
 ### 8. Unicode 处理差异
@@ -487,10 +446,10 @@ len("你好")  # 2（字符数）
   ts={`// TypeScript: 需要注意代理对
 "你好".length; // 2（正确）
 
-// 但某些 Unicode 字符有问题
-"👍".length; // 2（应该是 1！）
+// 按 UTF-16 码元计数
+"👍".length; // 2
 
-// 正确处理方式
+// 按 Unicode 码点计数
 [..."👍"].length; // 1
 `}
 />
@@ -736,6 +695,19 @@ console.log(maskEmails("Contact alice@example.com for help"));
 </details>
 
 ---
+
+## 迁移实验
+
+订单号必须恰好是四个 ASCII 数字。`const re = /^[0-9]{4}$/g` 对同一个 `"0007"` 连续调用两次 `test`，会一直返回真吗？
+
+<details>
+<summary>核对结果和理由</summary>
+
+第一次为真，第二次为假。全局标志让匹配从上次的 `lastIndex` 继续，而整串校验要求从头开始。去掉 `g`。Python 可用 `re.fullmatch(r"[0-9]{4}", value)`。
+
+**换个条件：** 再试 `"007"`、`"0007x"` 和全角数字 `"０００７"`，都应失败。把编号先转为数字会破坏前导零。
+
+</details>
 
 ## 自测清单
 

@@ -745,6 +745,19 @@ function getWorkdaysInMonthWithDateFns(year: number, month: number): Date[] {
 
 </details>
 
+## 迁移实验
+
+一笔订单记为 `2026-01-01T00:15:00+08:00`。按北京时间和按 UTC 出两份日报，它会落在同一天吗？
+
+<details>
+<summary>核对结果和理由</summary>
+
+不会。换成 UTC 是 `2025-12-31T16:15:00.000Z`。`toISOString().slice(0, 10)` 截出的是 UTC 日期，不能直接当成本地业务日。
+
+**换个条件：** 再试北京时间当日 08:00，UTC 日期此时才变为 1 月 1 日。按业务地区分组应用明确的时区与日期字段，不依赖服务器所在地。
+
+</details>
+
 ## 自测清单
 
 - 能用 `new Date()`、ISO 字符串、时间戳创建日期对象并说明月份 0 基索引

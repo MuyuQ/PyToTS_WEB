@@ -14,33 +14,9 @@ sidebar:
 
 import CodeCompare from "../../../../components/CodeCompare.astro";
 
-## 为什么这个很重要
+## 免邮，还是根本没报出价格
 
-凌晨三点，线上服务报错了：
-
-```python
-# Python 日志
-File "app.py", line 42
-    raise ValueError("Invalid input")
-ValueError: Invalid input
-```
-
-```typescript
-// TypeScript 日志
-Error: Invalid input
-    at Object.<anonymous> (app.ts:42:15)
-    at Module._compile (internal/modules/cjs/loader.js:1063:30)
-```
-
-看起来差不多？但转到 TypeScript 后，这些坑让开发者加班到天亮：
-
-- 忘记 `catch` 块里检查错误类型，结果访问了不存在的属性
-- 自定义错误类继承错了基类，`instanceof` 判断失败
-- 以为 `finally` 里的 `return` 会生效，结果被静默忽略
-
-错误处理是代码健壮性的最后一道防线。理解两种语言的差异，才能写出可靠的程序。
-
----
+免邮是一种成功结果，值为 0；报价超时则还没有结果。把所有异常都转换成 0，会让两种情况看起来完全一样。Python 的 `except` 可以按异常类筛选，TypeScript 的 `catch` 先接住抛出的值，再由代码判断是否属于预期错误。
 
 ## 核心概念：用类比理解
 
@@ -625,6 +601,19 @@ function processWithdrawal(balance: number, amount: number): number {
 </details>
 
 ---
+
+## 迁移实验
+
+运费接口超时。有人在 `catch` 里统一 `return 0`，另一个人把 `return 0` 写进 `finally`。哪种更危险？
+
+<details>
+<summary>核对结果和理由</summary>
+
+两者都会把失败伪装成免邮。后一种即便正常返回了 600，或刚抛出了异常，也会被 `finally` 的返回值覆盖。清理放在 `finally`，决定是否恢复留给 `catch`。
+
+**换个条件：** 分别模拟成功 600、合法免邮 0 和抛错，要求调用方看见三个不同结果。若要捕获异步拒绝，须在这个 `try` 内等待它。
+
+</details>
 
 ## 自测清单
 

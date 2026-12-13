@@ -45,6 +45,21 @@ describe("题库与课程的可执行示例", { timeout: 30_000 }, () => {
     ).toEqual([]);
   });
 
+  it("两组字典题的正确选项与计数练习返回的普通对象一致", () => {
+    const source = readFileSync("src/content/docs/paths/foundation/data-structures.mdx", "utf8");
+    // 练习先列出错例。只静态检查参考答案，不执行 MDX 中的代码。
+    const solution = source.match(/```typescript\r?\n(function countWords[\s\S]*?)```/)?.[1];
+    expect(solution).toBeDefined();
+    const checks = [QUIZZES.types, QUIZZES.dataStructures].map((group, index) => {
+      const question = group.find((q) => q.options.some((o) => o.text === "Map<string, number>"));
+      const type = question?.options.find((o) => o.correct)?.text;
+      expect(type).toBeDefined();
+      return `const counts${index}: ${type} = countWords(["tea"]);
+        const value${index}: number = counts${index}["tea"];`;
+    });
+    expect(compileErrors([solution, ...checks].join("\n"))).toEqual([]);
+  });
+
   it("模块测验和课程中的路径函数导入可通过类型检查", () => {
     const answer = QUIZZES.modules[1].options.find((option) => option.correct)!.text;
     const lesson = readFileSync("src/content/docs/paths/migration/modules.mdx", "utf8");
