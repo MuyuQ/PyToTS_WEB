@@ -271,22 +271,25 @@ process(42); // 返回 84（number 类型）
 先别运行代码，猜猜输出是什么？
 
 ```typescript
-const counter = {
-  count: 0,
+function makeCounter(this: { count: number }) {
+  return {
+    count: 0,
+    increment: () => {
+      this.count++;
+      console.log(this.count);
+    },
+    reset() {
+      this.count = 0;
+      console.log(this.count);
+    },
+  };
+}
 
-  increment: () => {
-    this.count++;
-    console.log(this.count);
-  },
-
-  reset() {
-    this.count = 0;
-    console.log(this.count);
-  },
-};
-
+const outer = { count: 10 };
+const counter = makeCounter.call(outer);
 counter.increment();
 counter.reset();
+console.log(outer.count);
 ```
 
 <details>
@@ -294,23 +297,31 @@ counter.reset();
 
 输出：
 
-```
-NaN
+```text
+11
 0
+11
 ```
 
-**解析**：
+`increment` 是箭头函数，捕获了 `makeCounter` 的 `this`，也就是 `call` 传入的 `outer`。所以加一的是 `outer.count`。`reset` 是普通方法，`counter.reset()` 只会重置 `counter.count`，不会影响 `outer`。
 
-- `increment` 是箭头函数，`this` 不指向 `counter` 对象，而是外部上下文。`this.count` 是 `undefined`，`undefined++` 是 `NaN`。
-- `reset` 是普通函数简写，`this` 正确指向 `counter`，所以能访问 `this.count`。
-
-**修正方法**：把 `increment` 改成普通函数：
+如果想让两个方法操作同一份数据，把 `increment` 也改成普通方法：
 
 ```typescript
-increment() {
-  this.count++;
-  console.log(this.count);
-}
+const counter = {
+  count: 0,
+  increment() {
+    this.count++;
+  },
+  reset() {
+    this.count = 0;
+  },
+};
+
+counter.increment();
+console.log(counter.count); // 1
+counter.reset();
+console.log(counter.count); // 0
 ```
 
 </details>

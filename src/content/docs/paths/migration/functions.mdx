@@ -20,26 +20,16 @@ Python 调用 `quote(total, fee=0, preview=True)` 时，选项写在哪个位置
 
 ## 核心概念：函数是"合同"
 
-**Python 函数**像"万能插座"——什么都能插，插错了通电才知道。
-
-**TypeScript 函数**像"专用接口"——只接受匹配的插头，不匹配根本插不进去。
-
-**函数签名**就是"合同"——规定了输入输出的规格：
+函数签名约定了输入和输出。Python 的 `mypy` 和 TypeScript 的 `tsc` 都能在静态检查阶段发现下例的参数错误，但注解不会在运行时验证外部数据。
 
 <CodeCompare
-  py={`# Python：合同只是"建议"
-def add(a: int, b: int) -> int:
+  py={`def add(a: int, b: int) -> int:
     return a + b
-
-add("1", "2") # 运行时不会报错，但逻辑可能不是你想要的
-`}
-  ts={`// TypeScript：合同是"法律"
-function add(a: number, b: number): number {
-return a + b;
+add("1", "2")  # 运行时返回 "12"`}
+  ts={`function add(a: number, b: number) {
+  return a + b;
 }
-
-add("1", "2"); // ❌ 编译报错：类型不匹配
-`}
+add("1", "2"); // TS2345：参数类型不符`}
 />
 
 ## 代码对比
@@ -53,13 +43,13 @@ def add(a: int, b: int) -> int:
 ```
 
 ```typescript
-// TypeScript：冗长但安全
+// TypeScript：函数声明与箭头函数分开命名
 function add(a: number, b: number): number {
   return a + b;
 }
 
 // 箭头函数写法（更简洁）
-const add = (a: number, b: number): number => a + b;
+const addArrow = (a: number, b: number): number => a + b;
 ```
 
 ### 默认参数
@@ -89,21 +79,17 @@ greet("Bob", "Hi"); // "Hi, Bob"
   py={`# Python：*args 接收任意数量的位置参数
 def sum_all(*args: int) -> int:
     return sum(args)
-
 sum_all(1, 2, 3) # 6
-sum_all() # 0
-`}
+sum_all() # 0`}
   ts={`// TypeScript：...rest 参数（注意三个点）
 function sumAll(...args: number[]): number {
-return args.reduce((a, b) => a + b, 0);
+  return args.reduce((a, b) => a + b, 0);
 }
-
 sumAll(1, 2, 3); // 6
-sumAll(); // 0
-`}
+sumAll(); // 0`}
 />
 
-**类比**：`*args` 和 `...rest` 就像"打包袋"——把散落的东西打包成一个数组。
+**类比**：`*args` 和 `...rest` 就像"打包袋"——Python 收集成元组，TypeScript 收集成数组。
 
 ### 关键字参数
 
@@ -133,14 +119,14 @@ createUser("Alice", { age: 25, city: "Beijing" });
 **类比**：函数重载像"变形金刚"——同一个名字，不同参数有不同行为。
 
 ```python
-# Python：不支持函数重载，后定义的会覆盖前面的
+# Python：同名函数重新定义会覆盖之前的定义
 def process(data: str) -> str:
     return data.upper()
 
 def process(data: int) -> int:  # ❌ 覆盖了上面的
     return data * 2
 
-# 只能通过类型判断
+# 同一份实现可以在运行时按类型分支
 def process(data):
     if isinstance(data, str):
         return data.upper()
@@ -149,7 +135,7 @@ def process(data):
 ```
 
 ```typescript
-// TypeScript：支持真正的函数重载
+// TypeScript：多个重载签名共用一个实现
 function process(data: string): string;
 function process(data: number): number;
 function process(data: string | number): string | number {
@@ -168,13 +154,13 @@ process(5); // 10（返回 number）
 
 | 功能       | Python            | TypeScript                  |
 | ---------- | ----------------- | --------------------------- |
-| 函数定义   | `def func():`     | `function func(): {}`       |
+| 函数定义   | `def func():`     | `function func() {}`        |
 | 箭头函数   | ❌ 不支持         | `const func = () => {}`     |
 | 默认参数   | `def f(a=1):`     | `function f(a = 1) {}`      |
 | 可变参数   | `*args`           | `...args`                   |
 | 关键字参数 | `**kwargs`        | 用对象参数代替              |
 | 可选参数   | ❌ 用默认参数模拟 | `function f(a?: number) {}` |
-| 函数重载   | ❌ 不支持         | ✅ 支持                     |
+| 函数重载   | `typing.overload` | 多个签名，共用一个实现      |
 | 返回值类型 | `-> int`          | `: number`                  |
 
 ## 开发者对话
@@ -203,13 +189,13 @@ greet("Bob", "Hi"); // "Hi, Bob"
 
 🐍 "那函数重载有什么用？"
 
-🦀 "让同一个函数根据参数类型返回不同类型。比如上面的 `process` 函数，传 `string` 返回 `string`，传 `number` 返回 `number`。Python 只能靠类型判断，TypeScript 编译器就能帮你检查。"
+🦀 "让同一个函数根据参数类型返回不同类型。比如上面的 `process` 函数，传 `string` 返回 `string`，传 `number` 返回 `number`。Python 也可用 `typing.overload` 为检查器描述多种签名。两边在运行时都要提供实际实现。"
 
 ## 常见陷阱
 
 ### 1. 参数数量必须匹配
 
-```typescript
+```typescript expect-error
 // ❌ 错误：参数数量不匹配
 function add(a: number, b: number): number {
   return a + b;
@@ -219,8 +205,8 @@ add(1); // Expected 2 arguments, but got 1
 add(1, 2, 3); // Expected 2 arguments, but got 3
 ```
 
-```python
-# Python 允许这样（虽然不推荐）
+```python expect-throw
+# Python：缺少必需参数，调用时抛出 TypeError
 def add(a: int, b: int) -> int:
     return a + b
 
@@ -229,9 +215,9 @@ add(1)  # TypeError: missing 1 required positional argument
 
 ### 2. 可选参数必须在必选参数后面
 
-```typescript
+```typescript expect-error
 // ❌ 错误：可选参数不能放在前面
-function greet(greeting?: string, name: string): string {
+function invalidGreet(greeting?: string, name: string): string {
   return `${greeting}, ${name}`;
 }
 
@@ -276,7 +262,7 @@ function process(data: string | number): string | number {
 
 const result1 = process("hello");
 const result2 = process(5);
-const result3 = process(3 as any); // 强制绕过类型检查
+const result3 = process(3);
 
 console.log(typeof result1, result1);
 console.log(typeof result2, result2);
@@ -296,7 +282,7 @@ number 6
 
 - `result1` 传了 `string`，进入 `if` 分支，返回大写字符串
 - `result2` 传了 `number`，进入 `else` 分支，返回数字翻倍
-- `result3` 用 `as any` 强制绕过类型检查，但运行时行为正常
+- `result3` 传入数字 3，翻倍后得到 6
 
 **注意**：虽然返回类型是 `string | number`，但 TypeScript 无法根据输入推断具体返回类型。如果要实现精确的类型推断，需要用函数重载。
 
@@ -306,7 +292,7 @@ number 6
 
 下面这段代码有什么问题？
 
-```typescript
+```typescript expect-error
 function createUser(name: string, options?: object) {
   return {
     name,
@@ -323,10 +309,7 @@ console.log(user.age); // 想访问 age 属性
 
 问题：`options?: object` 类型太宽泛，TypeScript 不知道 `options` 里有什么属性。
 
-```typescript
-// ❌ 错误：Property 'age' does not exist on type...
-console.log(user.age);
-```
+`console.log(user.age)` 会报属性 `age` 不存在。
 
 修正方案：
 
@@ -345,12 +328,12 @@ const user = createUser("Alice", { age: 25 });
 console.log(user.age); // ✅ 正确：类型推断为 number | undefined
 
 // 方案 2：使用泛型（更灵活）
-function createUser<T extends object>(name: string, options?: T) {
-  return { name, ...options } as { name: string } & T;
+function withName<T extends object>(name: string, options: T) {
+  return { ...options, name };
 }
 
-const user = createUser("Alice", { age: 25 });
-console.log(user.age); // ✅ 正确：25
+const named = withName("Alice", { age: 25 });
+console.log(named.age); // 25
 ```
 
 **教训**：`object` 类型只是说"这是一个对象"，但不知道对象里有什么。要用接口或泛型来明确类型。
@@ -376,8 +359,8 @@ function formatMessage(title: string, body: string, urgent: boolean = false): st
   return `${prefix}${title}: ${body}`;
 }
 
-// 或者用可选参数 + 默认值
-function formatMessage(title: string, body: string, urgent?: boolean): string {
+// 另一种写法：可选参数省略时是 undefined
+function formatOptionalMessage(title: string, body: string, urgent?: boolean): string {
   const prefix = urgent ? "[URGENT] " : "";
   return `${prefix}${title}: ${body}`;
 }
@@ -389,15 +372,15 @@ function formatMessage(title: string, body: string, urgent?: boolean): string {
 
 ## 优势对比
 
-| 特性       | Python     | TypeScript | 说明                  |
-| ---------- | ---------- | ---------- | --------------------- |
-| 默认参数   | ✓          | ✓          | 语法相同              |
-| 可变参数   | `*args`    | `...args`  | 都打包成数组          |
-| 关键字参数 | `**kwargs` | 对象参数   | TS 需要显式定义类型   |
-| 函数重载   | ✗          | ✓          | TS 支持真正的重载     |
-| 箭头函数   | ✗          | ✓          | TS 有更简洁的函数写法 |
-| 可选参数   | 用默认参数 | `?` 语法   | TS 语法更明确         |
-| 类型推断   | 运行时检查 | 编译时检查 | TS 能提前发现错误     |
+| 特性         | Python      | TypeScript | 说明                             |
+| ------------ | ----------- | ---------- | -------------------------------- |
+| 默认参数     | ✓           | ✓          | 语法相同                         |
+| 可变参数     | `*args`     | `...args`  | Python 收集为元组，TS 收集为数组 |
+| 关键字参数   | `**kwargs`  | 对象参数   | TS 需要显式定义类型              |
+| 函数重载     | `@overload` | 重载签名   | 都由一份实现处理                 |
+| 箭头函数     | ✗           | ✓          | TS 有更简洁的函数写法            |
+| 可选参数     | 用默认参数  | `?` 语法   | TS 语法更明确                    |
+| 静态类型检查 | 可用 mypy   | 可用 tsc   | 都不代替运行时校验               |
 
 ## 迁移实验
 
@@ -430,23 +413,22 @@ Python 支持 `quote(total, fee=0)`。迁移后同事写 `quote(total, { fee: 0 
 箭头函数没有自己的 `this`，继承外部上下文的 `this`。普通函数的 `this` 取决于调用方式。
 
 ```typescript
-const obj = {
-  name: "Alice",
+function makeGreeter(this: { name: string }) {
+  return {
+    name: "Alice",
+    greetArrow: () => this.name,
+    greetNormal() {
+      return this.name;
+    },
+  };
+}
 
-  // ❌ 箭头函数：this 指向外层（可能是 undefined）
-  greetArrow: () => {
-    console.log(this.name); // undefined（严格模式）
-  },
-
-  // ✅ 普通函数：this 指向调用对象
-  greetNormal() {
-    console.log(this.name); // "Alice"
-  },
-};
-
-obj.greetArrow(); // undefined
-obj.greetNormal(); // "Alice"
+const obj = makeGreeter.call({ name: "外层" });
+console.log(obj.greetArrow()); // "外层"
+console.log(obj.greetNormal()); // "Alice"
 ```
+
+如果把箭头函数直接写在 ES 模块顶层，它捕获的 `this` 是 `undefined`，读取 `this.name` 会抛错，而不是打印 `undefined`。
 
 **记忆口诀**：箭头函数锁定 `this`，普通函数动态 `this`。
 
@@ -474,7 +456,7 @@ format("hello"); // "HELLO"（返回 string）
 format(3.14159); // "3.14"（返回 string）
 ```
 
-**注意**：实现签名（最后一行）的参数类型必须兼容所有重载签名。
+**注意**：实现签名（带函数体的那一个）的参数类型必须兼容所有重载签名。
 
 </details>
 

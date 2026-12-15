@@ -33,19 +33,18 @@ Python 的 `async/await` 和 TypeScript 的 `async/await` 写法几乎一样，�
 Python 调用协程函数只会创建协程对象，不 `await` 就什么都不发生；TypeScript 调用 `async` 函数后立即开始执行（同步部分先跑），同时返回一个 `Promise`。
 
 <CodeCompare
-  py={`async def fetch(url: str) -> str:
-    await some_io(url)  # 模拟 I/O
+  py={`import asyncio
+async def fetch(url: str) -> str:
+    await asyncio.sleep(0)
     return url
-
-coro = fetch("a") # 只创建了协程，尚未运行
-`}
+coro = fetch("a")  # 函数体还没运行
+print(asyncio.run(coro))  # a`}
   ts={`async function fetch(url: string) {
-await someIO(url); // 模拟 I/O
-return url;
+  await Promise.resolve();
+  return url;
 }
-
-const p = fetch("a"); // 已开始执行
-`}
+const p = fetch("a"); // 函数体已经开始
+console.log(await p); // a`}
 />
 
 后果不对称：Python 里忘记 `await`，函数体完全不执行，垃圾回收时给出 `RuntimeWarning: coroutine was never awaited`；TypeScript 里忘记 `await`，函数体照常执行完，但结果被丢弃、异常变成未处理的 rejection（见第 4 节）。后者的代码仍会产生副作用，更难发现。
@@ -60,6 +59,10 @@ Python 侧协程必须被 `await`、包装成 `Task`（`asyncio.create_task`）�
 import asyncio
 
 
+async def fetch(url: str) -> str:
+    return url
+
+
 async def main() -> None:
     # create_task 立即调度，不必 await 也能跑
     task = asyncio.create_task(fetch("a"))
@@ -70,6 +73,13 @@ asyncio.run(main())
 ```
 
 ```typescript
+async function loadConfig() {
+  return { debug: false };
+}
+async function fetchUser(id: number) {
+  return { id };
+}
+
 // 模块顶层直接 await（ES2022）
 const config = await loadConfig();
 
@@ -90,21 +100,27 @@ const result = await pending;
 容易误解的一点：`Promise.all` 和 `asyncio.gather` 在失败时都只是"提前返回失败"，不会取消仍在运行的兄弟任务。`Promise.all` 遇到第一个 rejection 立刻整体 reject，其余 Promise 继续跑完；`gather` 默认把第一个异常抛给 `await` 方，其余协程同样继续执行。需要"一个失败就取消其余"时，Python 3.11+ 用 `asyncio.TaskGroup`，TypeScript 要配合 `AbortController` 手动取消。
 
 <CodeCompare
-  py={`results = await asyncio.gather(
-    fetch_user(1),
-    fetch_user(2),
-    return_exceptions=True,  # 失败也是结果
-)
-`}
-  ts={`const results = await Promise.allSettled([
+  py={`import asyncio
+async def fetch_user(i: int):
+    return {"id": i}
+async def main():
+    return await asyncio.gather(
+        fetch_user(1),
+        fetch_user(2),
+        return_exceptions=True,
+    )
+results = asyncio.run(main())`}
+  ts={`async function fetchUser(id: number) {
+  return { id };
+}
+const results = await Promise.allSettled([
   fetchUser(1),
   fetchUser(2),
-]); // 每项带 status: fulfilled/rejected
-`}
+]); // 每项带 status: fulfilled/rejected`}
 />
 
 :::note
-`asyncio.wait` 自 Python 3.11 起只接受 `Task`，直接传协程函数的调用结果会报 `TypeError`。对照 `Promise.race` 时注意这个前提。
+`asyncio.wait` 自 Python 3.11 起要求传入 `Task` 或 `Future`，直接传协程函数的调用结果会报 `TypeError`。对照 `Promise.race` 时注意这个前提。
 :::
 
 ### 4. 错误传播与未处理拒绝
@@ -138,14 +154,12 @@ risky().catch((error) => console.error(error));
 
 <CodeCompare
   py={`import asyncio
-
-await asyncio.sleep(1) # 暂停当前协程
-`}
+async def main():
+    await asyncio.sleep(1)
+asyncio.run(main())`}
   ts={`const sleep = (ms: number) =>
-new Promise((r) => setTimeout(r, ms));
-
-await sleep(1000); // 暂停当前函数
-`}
+  new Promise<void>((r) => setTimeout(r, ms));
+await sleep(1000);`}
 />
 
 时序上 JavaScript 分两层队列：同步代码执行完后，先清空全部微任务（Promise 回调、`queueMicrotask`），再取下一个宏任务（`setTimeout`、I/O 回调）。Python 的 asyncio 没有公开的"微任务/宏任务"两层模型，`await` 直接把协程交回事件循环，由就绪队列与定时器堆统一调度。

@@ -195,11 +195,13 @@ def has_cycle_brute(head) -> bool:
   py={`# 引用恒等用 is，循环守卫靠真值
 while fast and fast.next:
     slow = slow.next
+    fast = fast.next.next
     if slow is fast:
         return True`}
   ts={`// 引用恒等用 ===，守卫后用 ! 收窄
 while (fast && fast.next) {
   slow = slow!.next;
+  fast = fast.next.next;
   if (slow === fast) {
     return true;
   }

@@ -18,7 +18,7 @@ import CodeCompare from "../../../../components/CodeCompare.astro";
 
 TypeScript 是 JavaScript 的超集，由微软在 2012 年开源。它在 JavaScript 基础上添加了静态类型系统。
 
-```typescript
+```typescript expect-error
 function greet(name: string): string {
   return `Hello, ${name}!`;
 }
@@ -49,7 +49,7 @@ console.log(user.nmae); // undefined（拼写错误，但不报错）
 
 TypeScript 在写代码时就提示：
 
-```typescript
+```typescript expect-error
 // TypeScript - 编辑器直接画红线
 const user = { name: "Alice" };
 console.log(user.nmae); // 错误：属性 'nmae' 不存在
@@ -63,7 +63,7 @@ console.log(user.nmae); // 错误：属性 'nmae' 不存在
 
 ### 团队协作友好
 
-```typescript
+```typescript expect-error
 interface User {
   id: number;
   name: string;
@@ -92,23 +92,19 @@ createUser({ id: 1, name: "Alice" }); // 缺少 email，编译错误
 
 ## TypeScript vs Python 类型系统
 
-Python 3.5+ 引入了类型注解，但仍是可选的：
+Python 3.5 引入了 `typing` 模块，函数注解则从 Python 3.0 就已支持。两种语言都可以检查下面的调用：`mypy` 和 `tsc` 都会提示字符串不符合参数类型。
 
 <CodeCompare
-  py={`# Python - 类型注解只是提示，不强制
-def add(a: int, b: int) -> int:
+  py={`def add(a: int, b: int) -> int:
     return a + b
-
-add("1", "2") # 运行正常，返回 "12"（mypy 会警告）
-`}
-  ts={`// TypeScript - 使用 tsc 进行类型检查
-function add(a: number, b: number): number {
-return a + b;
+add("1", "2")  # 运行时返回 "12"`}
+  ts={`function add(a: number, b: number) {
+  return a + b;
 }
-
-add("1", "2"); // 编译错误
-`}
+add("1", "2"); // TS2345：参数类型不符`}
 />
+
+为什么 Python 仍能返回 `"12"`？Python 解释器不会按注解强制转换参数。TypeScript 的类型在生成 JavaScript 后也会被擦除；如果跳过类型检查直接运行，生成的 JavaScript 同样会拼接字符串。只检查类型、不生成文件，可以用 `tsc --noEmit`。
 
 ## 从哪里开始
 

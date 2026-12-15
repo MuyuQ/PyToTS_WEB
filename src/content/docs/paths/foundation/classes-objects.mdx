@@ -374,35 +374,29 @@ class User {
   }
 
   delayedAdd(points: number) {
-    setTimeout(function () {
-      this.addScore(points);
-    }, 0);
-  }
-
-  delayedAddFixed(points: number) {
     setTimeout(() => {
       this.addScore(points);
+      console.log(this.getScore());
     }, 0);
   }
 }
 
 const user = new User("Alice");
-user.delayedAdd(10);
-user.delayedAddFixed(20);
+user.delayedAdd(20);
 console.log(user.getScore());
 ```
 
 <details>
 <summary>答案</summary>
 
-输出：`20`
+```text
+0
+20
+```
 
-解释：
+`setTimeout` 只是登记回调。即使延时填 0，也得等这轮同步代码执行完。第一次读取时分数还是 0；回调执行后才变成 20。
 
-1. `delayedAdd(10)` 里的普通函数中，`this` 不是 User 实例，所以 `this.addScore` 会报错（或 `this` 是 undefined）
-2. `delayedAddFixed(20)` 使用箭头函数，`this` 正确绑定到 User 实例，所以 score 变成 20
-
-> **记住**：箭头函数锁定 `this`，普通函数的 `this` 动态变化。
+箭头函数保留了 `delayedAdd` 调用时的 `this`。如果改成普通的 `function () { ... }`，定时器不会自动把 `this` 绑定为 `user`，调用 `this.addScore` 可能报错。
 
 </details>
 
@@ -439,8 +433,12 @@ console.log(account.getBalance());
 修复方式 1（传统写法）：
 
 ```typescript
-constructor(initialBalance: number) {
-  this.balance = initialBalance;
+class BankAccount {
+  private balance: number;
+
+  constructor(initialBalance: number) {
+    this.balance = initialBalance;
+  }
 }
 ```
 

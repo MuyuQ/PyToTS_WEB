@@ -1988,7 +1988,8 @@ console.log(calls.map((call) => call()));`,
         {
           text: "async function* 里 yield，用 for await...of 消费",
           correct: true,
-          explanation: "返回类型是 AsyncGenerator<T, void, unknown>；它只能在 async 函数里被驱动",
+          explanation:
+            "可在 async 函数或支持顶层 await 的模块中用 for await...of 逐项读取，也可调用 next() 获取 Promise",
         },
         {
           text: "function* 里 yield，用 for...of 消费",

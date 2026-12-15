@@ -110,16 +110,17 @@ const groups: TagGroup[] = [
     font-variant-numeric: tabular-nums;
   }
 
-  .tag-grid {
+  .tag-group .tag-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
     gap: var(--space-3);
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  .tag-card {
+  .tag-grid .tag-card {
+    margin: 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-2);

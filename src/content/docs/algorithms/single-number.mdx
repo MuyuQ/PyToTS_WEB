@@ -149,7 +149,7 @@ def single_number_brute(nums: list[int]) -> int:
   py={`# 遍历元素，无需声明类型
 for num in nums:
     result ^= num`}
-  ts={`// for...of 遍历元素，需 let 声明
+  ts={`// num 用 const，累加结果 result 用 let
 for (const num of nums) {
   result ^= num;
 }`}

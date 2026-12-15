@@ -78,7 +78,9 @@ dt_parsed = datetime.strptime("2024-03-15 14:30", "%Y-%m-%d %H:%M")
 短对照：创建指定日期时间。
 
 <CodeCompare
-  py={`d = date(2024, 3, 15)
+  py={`from datetime import date, datetime
+
+d = date(2024, 3, 15)
 dt = datetime(2024, 3, 15, 14, 30, 0)`}
   ts={`const d = new Date(2024, 2, 15); // 月份-1
 const dt = new Date(2024, 2, 15, 14, 30, 0);`}
@@ -192,7 +194,9 @@ now.getDay(); // 星期几（0-6，0 是周日）
 短对照：从时间戳创建（单位差异）。
 
 <CodeCompare
-  py={`ts = 1710497400.0  # 秒
+  py={`from datetime import datetime
+
+ts = 1710497400.0 # 秒
 dt = datetime.fromtimestamp(ts)`}
   ts={`const ts = 1710497400000; // 毫秒
 const dt = new Date(ts);`}
@@ -221,9 +225,13 @@ newYear.setFullYear(2025);
 短对照：设置字段 vs replace。
 
 <CodeCompare
-  py={`new_year = now.replace(year=2025)  # 返回新对象`}
-  ts={`const copy = new Date(now.getTime());
-copy.setFullYear(2025); // 原地修改`}
+  py={`from datetime import datetime
+
+now = datetime(2024, 3, 15)
+new_year = now.replace(year=2025) # 新对象`}
+  ts={`const now = new Date(2024, 2, 15);
+const copy = new Date(now.getTime());
+copy.setFullYear(2025); // 原地修改副本`}
 />
 
 ### 格式化输出

@@ -333,8 +333,11 @@ Python 的 `replace` 默认替换所有，TypeScript 的 `replace` 只替换第�
 TypeScript 的 `match` 返回值可能是 `null`：
 
 <CodeCompare
-  py={`# Python: 找不到返回空列表
-re.findall(r'\\d+', 'abc')  # []
+  py={`import re
+
+# Python: 找不到返回空列表
+
+re.findall(r'\\d+', 'abc') # []
 `}
   ts={`// TypeScript: 找不到返回 null！
 "abc".match(/\\d+/g); // null
@@ -347,19 +350,17 @@ const matches = "abc".match(/\\d+/g) ?? [];
 ### 3. search 返回位置而非结果
 
 <CodeCompare
-  py={`# Python: 返回 Match 对象
+  py={`import re
+# Python: 返回 Match 对象
 match = re.search(r'\\d+', 'abc123')
 if match:
-    print(match.group())  # "123"
-`}
+    print(match.group())  # "123"`}
   ts={`// TypeScript: 返回位置索引！
 const pos = "abc123".search(/\\d+/);
 console.log(pos); // 3（位置，不是结果）
-
 // 要获取匹配结果，用 match
 const matchResult = "abc123".match(/\\d+/);
-console.log(matchResult?.[0]); // "123"
-`}
+console.log(matchResult?.[0]); // "123"`}
 />
 
 ### 4. 命名捕获组语法不同
@@ -492,6 +493,7 @@ console.log(`Total: $${total.toFixed(2)}`);
 **TypeScript 开发者**：这是 JavaScript 的设计。找不到匹配时返回 `null`，而不是空数组。所以要用空值合并运算符：
 
 ```typescript
+const text = "订单编号 123";
 // 安全写法
 const matches = text.match(/\d+/g) ?? [];
 
@@ -521,12 +523,12 @@ if (result) {
 **TypeScript 开发者**：对，Python 用 `(?P<name>...)`，TypeScript 用 `(?<name>...)`，少了那个 `P`。访问方式也不同：
 
 <CodeCompare
-  py={`# Python
-match.group('name')
-`}
-  ts={`// TypeScript
-match.groups.name;
-`}
+  py={`import re
+match = re.search(r'(?P<name>[a-z]+)', 'abc')
+if match:
+    print(match.group('name'))  # abc`}
+  ts={`const match = "abc".match(/(?<name>[a-z]+)/);
+console.log(match?.groups?.name); // abc`}
 />
 
 ---
@@ -541,38 +543,27 @@ match.groups.name;
 const text = "  Hello World  ";
 
 console.log(text.trim().toLowerCase());
-console.log(text.replace(" ", "-"));
-console.log(text.replaceAll(" ", "-"));
+console.log(JSON.stringify(text.replace(" ", "-")));
+console.log(JSON.stringify(text.replaceAll(" ", "-")));
 console.log(text.split(" ").length);
 ```
 
 <details>
 <summary>点击查看答案</summary>
 
-```
+```text
 hello world
-  Hello-World
-  -Hello-World--
-3
-```
-
-**解析**：
-
-1. `trim()` 去掉两端空白，`toLowerCase()` 转小写
-2. `replace(" ", "-")` 只替换第一个空格
-3. `replaceAll(" ", "-")` 替换所有空格（包括两端的）
-4. `split(" ")` 按空格分割，得到 `["", "", "Hello", "World", "", ""]`，长度是 6... 等等，让我重新算：
-   - `"  Hello World  ".split(" ")` 得到 `["", "", "Hello", "World", "", ""]`
-   - 长度是 6，不是 3
-
-修正答案：
-
-```
-hello world
-  Hello-World
-  -Hello-World--
+"- Hello World  "
+"--Hello-World--"
 6
 ```
+
+**解析**：`JSON.stringify` 用双引号标出字符串的边界，方便数清开头和结尾的空格。
+
+1. `trim()` 去掉两端空白，`toLowerCase()` 转小写，原字符串不变。
+2. `replace(" ", "-")` 只替换第一个空格，也就是开头的第一个字符。
+3. `replaceAll(" ", "-")` 替换全部五个空格。
+4. `split(" ")` 得到 `["", "", "Hello", "World", "", ""]`，长度为 6。
 
 </details>
 
@@ -580,7 +571,7 @@ hello world
 
 下面这段代码有什么问题？
 
-```typescript
+```typescript expect-error
 function extractEmails(text: string): string[] {
   const matches = text.match(/\b[\w.]+@[\w.]+\b/);
   return matches;

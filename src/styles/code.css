@@ -204,10 +204,3 @@
 .code-compare__pane pre[data-language] {
   padding-top: var(--space-3);
 }
-
-/* 窄屏时两栏纵向堆叠，给一个"对照"的视觉连接线 */
-@media (max-width: 55.99rem) {
-  .code-compare__grid {
-    gap: var(--space-3);
-  }
-}

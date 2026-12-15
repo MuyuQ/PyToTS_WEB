@@ -93,33 +93,37 @@ main().catch(console.error);
 
 ## 语法速查表
 
-| 特性         | Python                            | TypeScript                          |
-| ------------ | --------------------------------- | ----------------------------------- |
-| 异步函数     | `async def func():`               | `async function func(): Promise<T>` |
-| 等待结果     | `await coro()`                    | `await promise`                     |
-| 并发执行     | `asyncio.gather(*tasks)`          | `Promise.all([...promises])`        |
-| 竞速执行     | `asyncio.wait_for(coro, timeout)` | `Promise.race([...promises])`       |
-| 启动事件循环 | `asyncio.run(main())`             | 自动运行                            |
-| 错误处理     | `try/except`                      | `try/catch` 或 `.catch()`           |
+| 特性         | Python                                                     | TypeScript                          |
+| ------------ | ---------------------------------------------------------- | ----------------------------------- |
+| 异步函数     | `async def func():`                                        | `async function func(): Promise<T>` |
+| 等待结果     | `await coro()`                                             | `await promise`                     |
+| 并发执行     | `asyncio.gather(*tasks)`                                   | `Promise.all([...promises])`        |
+| 竞速执行     | `asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)` | `Promise.race([...promises])`       |
+| 启动事件循环 | `asyncio.run(main())`                                      | 自动运行                            |
+| 错误处理     | `try/except`                                               | `try/catch` 或 `.catch()`           |
 
 ---
 
 ## 差异与常见陷阱
 
-### 1. 返回类型必须写
+### 1. 省略返回类型，还是写成 Promise？
 
-Python 的 `async def` 自动返回协程对象，TypeScript 必须写 `Promise<T>`：
+Python 的 `async def` 函数可以用 `-> int` 标注等待后得到的值。TypeScript 可以推断异步函数的返回类型；如果显式标注，需写 `Promise<T>`，不能只写 `T`。
 
 ```typescript
-// ❌ 错误：忘记写 Promise
-async function fetchUser(id: number): User {
-  // Error: The return type of an async function must be a promise
-  return await db.findUser(id);
+async function inferred() {
+  return 42;
 }
 
-// ✅ 正确
-async function fetchUser(id: number): Promise<User> {
-  return await db.findUser(id);
+async function explicit(): Promise<number> {
+  return 42;
+}
+```
+
+```typescript expect-error
+// 错误：返回值的标注漏掉了 Promise
+async function wrong(): number {
+  return 42;
 }
 ```
 
@@ -128,12 +132,14 @@ async function fetchUser(id: number): Promise<User> {
 Python 需要手动启动事件循环，TypeScript 浏览器/Node 自动运行：
 
 <CodeCompare
-  py={`# Python：必须显式启动
-asyncio.run(main())
-`}
-  ts={`// TypeScript：直接调用就行
-main().catch(console.error);
-`}
+  py={`import asyncio
+async def main():
+    print("启动")
+asyncio.run(main())`}
+  ts={`async function main() {
+  console.log("启动");
+}
+main().catch(console.error);`}
 />
 
 ### 3. 忘记 await
@@ -385,7 +391,7 @@ async function getAllUsers(): Promise<{ id: number; name: string }[]> {
 
 **注意点**：
 
-- 返回类型必须写 `Promise<T>`
+- 省略返回类型可由 TypeScript 推断，显式标注时写 `Promise<T>`
 - `asyncio.sleep()` → `setTimeout` 包装成 Promise
 - `asyncio.gather()` → `Promise.all()`
 - TypeScript 字典类型用 `{ key: type }` 或 `Record<K, V>`
@@ -410,7 +416,7 @@ async function getAllUsers(): Promise<{ id: number; name: string }[]> {
 ## 自测清单
 
 - 能说明 Promise 三种状态与 `await` 的作用
-- 能把 `asyncio.gather` 映射到 `Promise.all` / `allSettled` / `race`
+- 能对比 `asyncio.gather` 和 `Promise.all` / `allSettled`，区分 `race` 的语义
 - 能解释「调用即执行」与 Python 协程「不 await 就不跑」的差异
 - 能用 `try/catch` 处理 rejection 并解释未处理拒绝的后果
 - 能推断微任务与宏任务混用时的输出顺序
@@ -458,9 +464,9 @@ const result = foo(); // result 是 Promise<number>，不是 42
 const value = await foo(); // value 才是 42
 ```
 
-### 问题 4：为什么 await 必须在 async 函数内？
+### 问题 4：await 只能放在 async 函数内吗？
 
-因为 `await` 会暂停函数执行，让出控制权给事件循环。只有在 async 函数（协程）中才能安全暂停和恢复。如果在普通函数中使用 await，会无法恢复执行。
+在普通同步函数里不能使用 `await`。除了 `async` 函数，支持顶层 `await` 的 ES 模块中也能直接使用它；编译选项和运行环境都需要支持。
 
 顶层 await（Top-level await）是 ES2022 的新特性，允许在模块顶层直接使用 await，但本质上模块本身就是异步加载的。
 

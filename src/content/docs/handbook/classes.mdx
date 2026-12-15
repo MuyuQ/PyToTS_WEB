@@ -114,29 +114,22 @@ TypeScript 用一个 `static` 关键字同时覆盖 `@staticmethod` 和 `@classm
 
 <CodeCompare
   py={`class Counter:
-    total = 0  # 类属性
-
+    total = 0
     @classmethod
     def create(cls) -> "Counter":
         return cls()
-
     @staticmethod
     def reset_all() -> None:
-        Counter.total = 0
-
-`}
+        Counter.total = 0`}
   ts={`class Counter {
-static total = 0; // 静态属性
-
-static create(): Counter {
-return new this(); // this 指向调用方类
-}
-
-static resetAll(): void {
-Counter.total = 0;
-}
-}
-`}
+  static total = 0;
+  static create(): Counter {
+    return new this(); // 指向调用方的类
+  }
+  static resetAll(): void {
+    Counter.total = 0;
+  }
+}`}
 />
 
 :::note
@@ -145,23 +138,26 @@ Python 的类属性 `total = 0` 写在类体里；TypeScript 写成 `static tota
 
 ### 5. 继承：`super` 必须先于 `this`
 
-两边都要手动调用父类构造器，但强制程度不同。Python 里先用 `self` 再调 `super().__init__()` 不报错（只是父类字段还没建好）；TypeScript 里在 `super()` 之前访问 `this` 直接抛 `ReferenceError`，这是运行时强制规则。
+重写子类构造器时，父类初始化的规则有所不同。Python 里先用 `self` 再调 `super().__init__()` 不报错（只是父类字段还没建好）；TypeScript 里在 `super()` 之前访问 `this` 直接抛 `ReferenceError`，这是运行时强制规则。
 
 <CodeCompare
-  py={`class User(Account):
+  py={`class Account:
     def __init__(self, name: str):
-        # 先用 self 不报错，但父类字段还没建
+        self.name = name
+class User(Account):
+    def __init__(self, name: str):
         self.slug = name.lower()
-        super().__init__(name)
-`}
-  ts={`class User extends Account {
+        super().__init__(name)`}
+  ts={`class Account {
+  constructor(public name: string) {}
+}
+class User extends Account {
+  slug: string;
   constructor(name: string) {
-    // 先访问 this 会抛 ReferenceError
-    super(name); // 必须先调用
+    super(name);
     this.slug = name.toLowerCase();
   }
-}
-`}
+}`}
 />
 
 另外，TypeScript 子类的字段初始化器（`name = "x"` 这类写法）在 `super()` 返回之后才执行，Python 没有这个隐藏的执行顺序。

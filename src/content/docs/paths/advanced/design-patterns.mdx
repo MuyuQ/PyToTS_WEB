@@ -214,9 +214,17 @@ class Event:
 
 ```typescript
 class EventEmitter<T> {
-  private ls: ((d:T)=>void)[] = [];
-  sub(fn: (d:T)=>void) { this.ls.push(fn); return ()=>{...}; }
-  emit(d: T) { this.ls.forEach(f=>f(d)); }
+  private ls: ((d: T) => void)[] = [];
+  sub(fn: (d: T) => void) {
+    this.ls.push(fn);
+    return () => {
+      const i = this.ls.indexOf(fn);
+      if (i >= 0) this.ls.splice(i, 1);
+    };
+  }
+  emit(d: T) {
+    this.ls.forEach((f) => f(d));
+  }
 }
 ```
 
@@ -455,7 +463,10 @@ console.log(sorter.sort([3, 1, 4, 1, 5])); // [1, 1, 3, 4, 5]
     def __init__(self, s): self._s = s
     def sort(self, d): return self._s.sort(d)
     def set(self, s): self._s = s`}
-  ts={`class Sorter {
+  ts={`interface SortStrategy {
+  sort(data: number[]): number[];
+}
+class Sorter {
   constructor(private s: SortStrategy) {}
   sort(d: number[]) { return this.s.sort(d); }
   setStrategy(s: SortStrategy) { this.s = s; }
@@ -472,19 +483,36 @@ console.log(sorter.sort([3, 1, 4, 1, 5])); // [1, 1, 3, 4, 5]
 // ❌ 错误：算法硬编码在 Sorter 中，违反开闭原则
 class BadSorter {
   sort(data: number[], algo: "quick" | "merge"): number[] {
-    if (algo === "quick") { /* quick sort logic */ return data; }
-    else { /* merge sort logic */ return data; }
+    if (algo === "quick") {
+      /* quick sort logic */ return data;
+    } else {
+      /* merge sort logic */ return data;
+    }
   }
 }
 
 // ✅ 正确：策略独立，新增算法不修改 Sorter
-interface SortStrategy { sort(data: number[]): number[]; }
-class QuickSort implements SortStrategy { sort(d) { ... } }
-class MergeSort implements SortStrategy { sort(d) { ... } }
+interface SortStrategy {
+  sort(data: number[]): number[];
+}
+class Ascending implements SortStrategy {
+  sort(d: number[]) {
+    return [...d].sort((a, b) => a - b);
+  }
+}
+class Descending implements SortStrategy {
+  sort(d: number[]) {
+    return [...d].sort((a, b) => b - a);
+  }
+}
 class GoodSorter {
   constructor(private s: SortStrategy) {}
-  sort(d: number[]) { return this.s.sort(d); }
-  setStrategy(s: SortStrategy) { this.s = s; }
+  sort(d: number[]) {
+    return this.s.sort(d);
+  }
+  setStrategy(s: SortStrategy) {
+    this.s = s;
+  }
 }
 ```
 
@@ -522,7 +550,13 @@ adapter.print("Hello")  # 统一使用 print 方法
   py={`class PrinterAdapter:
     def __init__(self, p): self._p = p
     def print(self, t): self._p.old_print(t)`}
-  ts={`class OldPrinterAdapter implements Printer {
+  ts={`interface Printer {
+  print(text: string): void;
+}
+interface OldPrinter {
+  oldPrint(text: string): void;
+}
+class OldPrinterAdapter implements Printer {
   constructor(private p: OldPrinter) {}
   print(t: string) { this.p.oldPrint(t); }
 }`}
@@ -781,7 +815,9 @@ console.log(config1 === config2); // true
 // ❌ 错误：构造器公开，外部可直接 new Singleton() 破坏单例
 class BadSingleton {
   static instance: BadSingleton;
-  static getInstance() { ... }
+  static getInstance() {
+    return (BadSingleton.instance ??= new BadSingleton());
+  }
   constructor() {} // 公开构造器
 }
 const b1 = new BadSingleton(); // 绕过 getInstance

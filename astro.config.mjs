@@ -4,6 +4,25 @@ import starlight from "@astrojs/starlight";
 export default defineConfig({
   site: "https://muyuq.github.io",
   base: "/PyToTS_WEB/",
+  vite: {
+    plugins: [
+      {
+        name: "preserve-code-compare-indent",
+        enforce: "pre",
+        transform(code, id) {
+          if (!id.endsWith(".mdx") || !code.includes("<CodeCompare")) return;
+          // Satteri 会把 MDX 多行属性中每行开头的空格当成 Markdown 缩进。
+          // 只在双语模板的行首转义首个空格。JS 求值后仍是原文，行号也不变。
+          const result = code.replace(/^<CodeCompare\b[\s\S]*?^\s*\/>/gm, (block) =>
+            block.replace(/\b(?:py|ts)=\{`(?:\\.|[^`\\])*`\}/g, (prop) =>
+              prop.replace(/^ /gm, "\\x20")
+            )
+          );
+          if (result !== code) return { code: result, map: null };
+        },
+      },
+    ],
+  },
   integrations: [
     starlight({
       title: "PyToTS",

@@ -86,7 +86,7 @@ const stats = [
       <CodeCompare
         py={`def process_user(user: dict) -> str:\n    return user["name"]  # 只是建议\n\nprocess_user({"age": 25})  # 运行时才 KeyError`}
         ts={`function processUser(user: { name: string }): string {\n  return user.name;  // 编译期检查形状\n}\n\nprocessUser({ age: 25 });\n// TS2353：age 不在约定的字段里`}
-        caption="左边只声明了字典；右边明确要求 name 字段，类型检查能提前发现不匹配。"
+        caption="Python 只声明了字典；TypeScript 明确要求 name 字段，类型检查能提前发现不匹配。"
       />
     </div>
   </div>

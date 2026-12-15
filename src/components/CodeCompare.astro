@@ -19,7 +19,8 @@ interface Props {
 const { py, ts, caption, pyTitle = "Python", tsTitle = "TypeScript" } = Astro.props;
 ---
 
-<figure class="code-compare">
+{/* 隔离 Starlight 的正文段间距，避免第二栏和两侧代码区被当成下一段正文。 */}
+<figure class="code-compare not-content">
   {caption && <figcaption class="code-compare__caption" set:html={caption} />}
   <div class="code-compare__grid">
     <div class="code-compare__pane code-compare__pane--py">
@@ -27,14 +28,14 @@ const { py, ts, caption, pyTitle = "Python", tsTitle = "TypeScript" } = Astro.pr
         <span class="lang-dot lang-dot--py" aria-hidden="true"></span>
         <span>{pyTitle}</span>
       </div>
-      <Code code={py} lang="python" />
+      <Code code={py} lang="python" frame="none" />
     </div>
     <div class="code-compare__pane code-compare__pane--ts">
       <div class="code-compare__header">
         <span class="lang-dot lang-dot--ts" aria-hidden="true"></span>
         <span>{tsTitle}</span>
       </div>
-      <Code code={ts} lang="typescript" />
+      <Code code={ts} lang="typescript" frame="none" />
     </div>
   </div>
 </figure>

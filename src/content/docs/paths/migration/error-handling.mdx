@@ -26,7 +26,7 @@ import CodeCompare from "../../../../components/CodeCompare.astro";
 | **except/catch**  | 救护站     | 出问题后的处理逻辑                           |
 | **raise/throw**   | 拉警报     | 主动报告问题                                 |
 | **finally**       | 清理队     | 无论成功失败都会执行的清理工作               |
-| **Exception**     | 标准错误   | Python 的错误基类                            |
+| **Exception**     | 标准错误   | Python 常规异常的基类                        |
 | **Error**         | 标准错误   | JavaScript 的错误基类                        |
 | **自定义错误类**  | 专业救援队 | 针对特定错误类型的专业处理                   |
 | **可选链 `?.`**   | 安全通行证 | 访问可能为空的属性，安全通过或返回 undefined |
@@ -47,7 +47,7 @@ except ZeroDivisionError:
     # 处理除零错误
     print("除数不能为零")
 except Exception as e:
-    # 捕获其他所有异常
+    # 捕获其他 Exception 子类
     print(f"未知错误: {e}")
 else:
     # 没有异常时执行
@@ -88,13 +88,15 @@ raise ValidationError("email", "格式不正确")
 ## TypeScript 等价写法
 
 ```typescript
-// 基本异常处理
-let result: number;
-
+// 浏览器示例：只接受安全整数范围内的十进制整数
 try {
   const input = prompt("请输入除数:");
   if (input === null) throw new Error("用户取消输入");
-  result = 10 / parseInt(input, 10);
+  if (!/^[+-]?\d+$/.test(input.trim())) throw new Error("请输入整数");
+  const divisor = Number(input);
+  if (!Number.isSafeInteger(divisor)) throw new Error("超出安全整数范围");
+  if (divisor === 0) throw new Error("除数不能为零");
+  console.log(`结果是: ${10 / divisor}`);
 } catch (e) {
   // 注意：catch 没有 e 的类型声明
   if (e instanceof Error) {
@@ -125,7 +127,7 @@ class ValidationError extends Error {
   ) {
     super(`${field}: ${message}`);
     this.name = "ValidationError";
-    // 重要：修复原型链
+    // 降级为 ES5 时修复原型链
     Object.setPrototypeOf(this, ValidationError.prototype);
   }
 }
@@ -139,8 +141,8 @@ throw new ValidationError("email", "格式不正确");
 - `try/catch/finally` 三段式结构（没有 `else`）
 - `throw` 关键字抛出错误
 - 自定义错误继承 `Error`
-- `catch` 块的参数类型默认是 `unknown`
-- 必须用 `instanceof` 检查错误类型
+- 开启 `strict` 时，`catch` 的参数默认是 `unknown`
+- 访问错误属性前，先用 `instanceof` 或自定义类型守卫缩小范围
 
 ---
 
@@ -164,7 +166,7 @@ throw new ValidationError("email", "格式不正确");
 
 ### 1. catch 块的参数类型
 
-Python 的 `except` 可以指定异常类型，TypeScript 的 `catch` 参数默认是 `unknown`：
+Python 的 `except` 可以指定异常类型，TypeScript 在严格模式下的 `catch` 参数默认是 `unknown`：
 
 ```python
 # Python：精确捕获特定异常
@@ -198,31 +200,31 @@ try {
 ### 2. throw vs raise 的差异
 
 <CodeCompare
-  py={`# Python：raise 可以抛出任何对象
-raise "出错了"  # 允许，但不推荐
-raise ValueError("值错误")  # 推荐
-`}
-  ts={`// TypeScript：throw 可以抛出任何值
-throw "出错了"; // 允许，但不推荐
-throw new Error("出错了"); // 推荐
-
-// 但推荐的做法是抛出 Error 对象
-function safeThrow(message: string): never {
-throw new Error(message);
-}
-`}
+  py={`try:
+    raise ValueError("值错误")
+except ValueError as e:
+    print(e)`}
+  ts={`try {
+  throw new Error("值错误");
+} catch (e) {
+  if (e instanceof Error) {
+    console.log(e.message);
+  }
+}`}
 />
+
+Python 3 的 `raise` 后面必须是 `BaseException` 的子类或实例。写 `raise "出错了"` 会触发 `TypeError`。JavaScript 可以抛出任意值，但通常应抛出 `Error` 实例，以保留堆栈等诊断信息。
 
 ### 3. 自定义错误类的原型链
 
-这是最常见的坑：
+现代 JavaScript 原生支持继承 `Error`。如果 TypeScript 把类降级为 ES5 函数，才需要特别检查 `instanceof`：
 
 ```typescript
-// ❌ 错误的自定义错误类
+// 原生类正常，降级到 ES5 时可能出错
 class BadError extends Error {
   constructor(message: string) {
     super(message);
-    // 缺少这行，instanceof 会失败
+    // 此处没有手动调整原型链
   }
 }
 
@@ -230,7 +232,7 @@ const e = new BadError("test");
 console.log(e instanceof BadError); // 可能在某些环境下返回 false
 console.log(e instanceof Error); // true
 
-// ✅ 正确的自定义错误类
+// 降级时显式恢复原型链（运行环境需支持 Object.setPrototypeOf）
 class GoodError extends Error {
   constructor(message: string) {
     super(message);
@@ -243,34 +245,36 @@ class GoodError extends Error {
 
 ### 4. TypeScript 没有 try-else
 
-Python 有 `try-else` 结构，TypeScript 没有：
+Python 只在解析成功后执行 `else`。TypeScript 可以在解析失败时提前返回，成功后再处理结果。把输出留在内层 `try` 外，输出时的错误就不会被误报成解析错误。
 
 <CodeCompare
-  py={`# Python：else 分支在没有异常时执行
+  py={`import json
 try:
-    result = parse_data(data)
-except ValueError:
+    value = json.loads("12")
+except json.JSONDecodeError:
     print("数据格式错误")
 else:
-    # 只有 try 成功才执行
-    save_to_db(result)
+    print(value)
 finally:
-    cleanup()
-`}
-  ts={`// TypeScript：需要用变量标记
-let success = false;
-try {
-  const result = parseData(data);
-  success = true;
-  saveToDb(result); // 移到 try 里
-} catch (e) {
-  if (e instanceof Error) {
-    console.log(\`数据格式错误: \${e.message}\`);
+    print("结束")`}
+  ts={`function show() {
+  try {
+    let value: unknown;
+    try {
+      value = JSON.parse("12");
+    } catch (e) {
+      if (!(e instanceof SyntaxError)) {
+        throw e;
+      }
+      console.log("数据格式错误");
+      return;
+    }
+    console.log(value);
+  } finally {
+    console.log("结束");
   }
-} finally {
-  cleanup();
 }
-`}
+show();`}
 />
 
 ### 5. finally 中的 return
@@ -278,35 +282,35 @@ try {
 两种语言都不推荐在 `finally` 中返回值：
 
 <CodeCompare
-  py={`# Python：finally 的 return 会覆盖 try 的 return
-def get_value():
+  py={`def get_value():
     try:
         return 1
     finally:
-        return 2  # 覆盖了上面的 return 1
-
-print(get_value()) # 2，不是 1
-`}
-  ts={`// TypeScript：同样的行为
-function getValue(): number {
-try {
-return 1;
-} finally {
-return 2; // 覆盖了上面的 return 1
+        return 2
+print(get_value())  # 2，不是 1`}
+  ts={`function getValue(): number {
+  try {
+    return 1;
+  } finally {
+    return 2;
+  }
 }
-}
-
-console.log(getValue()); // 2，不是 1
-`}
+console.log(getValue()); // 2，不是 1`}
 />
 
 ### 6. 可选链和空值合并
 
-TypeScript 特有的安全访问操作符：
+JavaScript 和 TypeScript 都支持以下操作符：
 
 ```typescript
 // 可选链 ?.：安全访问可能为 null/undefined 的属性
-const user = {
+interface User {
+  name: string;
+  address: { city: string; country: string; street?: { zip: string } } | null;
+  someMethod?: () => void;
+}
+
+const user: User = {
   name: "Alice",
   address: null,
 };
@@ -339,7 +343,7 @@ const value2 = count ?? 10; // 0（因为 0 不是 null/undefined）
 
 **Python 开发者**：为什么 TypeScript 的 `catch` 不能像 Python 那样指定异常类型？
 
-**TypeScript 开发者**：因为 JavaScript 允许 `throw` 任何值，不只是 Error 对象。你可以 `throw "字符串"` 甚至 `throw 42`。所以 TypeScript 把 `catch` 参数类型定为 `unknown`，让你自己检查。
+**TypeScript 开发者**：因为 JavaScript 允许 `throw` 任何值，不只是 Error 对象。你可以 `throw "字符串"` 甚至 `throw 42`。所以 TypeScript 在严格模式下默认把 `catch` 参数类型定为 `unknown`，让你自己检查。
 
 **Python 开发者**：那 Python 的 `except ValueError as e` 这种写法怎么实现？
 
@@ -388,19 +392,19 @@ const first = arr?.[0];
 **TypeScript 开发者**：两件事：
 
 1. 继承 `Error` 而不是 `Object`
-2. 设置 `name` 属性和修复原型链
+2. 设置 `name` 属性；如果降级为 ES5，还要留意原型链
 
 ```typescript
 class AppError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "AppError";
-    Object.setPrototypeOf(this, AppError.prototype); // 关键！
+    Object.setPrototypeOf(this, AppError.prototype); // 降级时使用
   }
 }
 ```
 
-不修复原型链，`instanceof AppError` 可能返回 `false`。
+原生 ES2015 及以上的类不需要手动调用 `Object.setPrototypeOf`。
 
 ---
 

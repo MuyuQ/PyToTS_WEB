@@ -519,16 +519,14 @@ type EventName = "click" | "focus" | "blur";
 type EventHandler = `on${Capitalize<EventName>}`; // "onClick" | "onFocus" | "onBlur"
 
 // 从事件处理器提取事件名
-type ExtractEvent<T extends string> = T extends `on${infer Event}`
-  ? Uncapitalize<Event>
-  : never;
+type ExtractEvent<T extends string> = T extends `on${infer Event}` ? Uncapitalize<Event> : never;
 
 type Click = ExtractEvent<"onClick">; // "click"
 type Focus = ExtractEvent<"onFocus">; // "focus"
 
 //Getter/Setter 类型生成
 type Getters<T> = {
-  [K in keyof T as `get${Capitalize<string & K>>`]: () => T[K];
+  [K in keyof T as `get${Capitalize<string & K>}`]: () => T[K];
 };
 
 type Setters<T> = {

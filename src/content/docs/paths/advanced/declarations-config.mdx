@@ -339,24 +339,13 @@ if (user.email) {
 }
 ```
 
-常见场景：
+根据运行环境，给 `compilerOptions.lib` 选择**一组**声明：
 
-```typescript
-// Node.js 项目
-{
-  "lib": ["ES2022"]
-}
-
-// 浏览器项目
-{
-  "lib": ["ES2022", "DOM", "DOM.Iterable"]
-}
-
-// Web Worker
-{
-  "lib": ["ES2022", "WebWorker"]
-}
-```
+| 运行环境                      | `lib`                               |
+| ----------------------------- | ----------------------------------- |
+| Node.js（另装 `@types/node`） | `["ES2022"]`                        |
+| 浏览器                        | `["ES2022", "DOM", "DOM.Iterable"]` |
+| Web Worker                    | `["ES2022", "WebWorker"]`           |
 
 ### paths 和 baseUrl（路径别名）
 
@@ -541,9 +530,8 @@ Python 使用 `Protocol` 或继承实现类似效果：
 
 ```python
 from typing import Protocol
-from flask import Request
 
-class ExtendedRequest(Request, Protocol):
+class ExtendedRequest(Protocol):
     session: dict[str, str]
 ```
 
@@ -551,12 +539,17 @@ class ExtendedRequest(Request, Protocol):
 
 ### 1. 类型声明不生效
 
-```typescript
-// 错误：类型声明文件未被包含
-// my-types.d.ts
-declare module "my-lib" { ... }
+假设项目在 `types/my-types.d.ts` 里给一个没有类型的包补充声明：
 
-// 解决：确保 tsconfig.json 包含该文件
+```typescript
+declare module "my-lib" {
+  export function greet(name: string): string;
+}
+```
+
+如果只包含 `src`，TypeScript 可能看不到它。在 `tsconfig.json` 的 `include` 中加上 `types`：
+
+```json
 {
   "include": ["src/**/*", "types/**/*"]
 }
@@ -564,25 +557,26 @@ declare module "my-lib" { ... }
 
 ### 2. 路径别名运行时错误
 
-```typescript
-// tsconfig.json 配置了路径别名
+```json
 {
-  "paths": {
-    "@/*": ["src/*"]
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["./src/*"]
+    }
   }
 }
-
-// 运行时错误：Node.js 不认识 @ 别名
-import { utils } from "@/lib/utils";
-
-// 解决：配置打包工具或使用 ts-node/tsx
-// tsx 会自动解析 tsconfig.json 的 paths
 ```
+
+```typescript
+import { utils } from "@/lib/utils";
+```
+
+`paths` 只影响 TypeScript 的解析，不会重写输出文件里的导入路径。直接用 Node.js 运行生成的 JavaScript 时，Node.js 不认识上述别名。可以改用相对路径，或者让打包工具也配置并解析该别名。
 
 ### 3. 声明合并冲突
 
-```typescript
-// 接口合并时属性不能重复
+```typescript expect-error
+// 合并时同名非函数属性的类型必须一致
 interface User {
   name: string;
 }
@@ -594,25 +588,25 @@ interface User {
 
 ### 4. lib 配置缺失
 
-```typescript
-// 使用 DOM API 但 lib 未包含 "DOM"
-document.getElementById("app"); // 错误：找不到 document
+浏览器项目如果只声明了 `ES2022`，调用 `document.getElementById("app")` 可能提示找不到 `document`。添加 DOM 声明即可做类型检查，但这不会在 Node.js 运行时创建 `document`。
 
-// 解决：添加 "DOM" 到 lib
+```json
 {
-  "lib": ["ES2022", "DOM"]
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"]
+  }
 }
 ```
 
 ### 5. 类型声明优先级
 
-```typescript
-// node_modules/@types/lodash 与本地 types/lodash.d.ts
-// 后声明的会覆盖或合并
+`typeRoots` 指定自动包含哪些目录下的类型包，不是让本地声明覆盖已安装声明的开关。设置后，如仍需使用默认目录下的包，记得保留 `node_modules/@types`。同名声明可能合并，也可能因类型不一致而报错。
 
-// 控制顺序：typeRoots 数组前面的优先级更高
+```json
 {
-  "typeRoots": ["./types", "./node_modules/@types"]
+  "compilerOptions": {
+    "typeRoots": ["./types", "./node_modules/@types"]
+  }
 }
 ```
 

@@ -241,10 +241,12 @@ def oranges_rotting_brute(grid: list[list[int]]) -> int:
 <CodeCompare
   py={`# deque 专为两端操作设计
 from collections import deque
-queue = deque()
+queue = deque([(0, 0, 0)])
 i, j, time = queue.popleft()`}
   ts={`// 数组 + head 下标，效果等价且类型友好
-const queue: [number, number, number][] = [];
+const queue: [number, number, number][] = [
+  [0, 0, 0],
+];
 let head = 0;
 const [i, j, time] = queue[head++];`}
 />

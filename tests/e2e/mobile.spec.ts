@@ -24,3 +24,30 @@ test("mobile viewport (375px): nav usable and quiz interaction works", async ({ 
   const visibleRows = page.locator(".algo-index tbody tr:visible");
   expect(await visibleRows.count()).toBeGreaterThan(0);
 });
+
+test("320px：标签索引和长复杂度标签不会撑破页面", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  for (const path of [
+    "tags/",
+    "algorithms/implement-trie/",
+    "algorithms/find-median-from-data-stream/",
+  ]) {
+    await page.goto(path);
+    const clipped = await page
+      .locator(".tag-card, .meta-chip--mono")
+      .evaluateAll((items) =>
+        items
+          .filter(
+            (item) =>
+              item.getBoundingClientRect().right > window.innerWidth ||
+              item.scrollWidth > item.clientWidth
+          )
+          .map((item) => item.textContent?.trim().slice(0, 50))
+      );
+    expect(clipped, path).toEqual([]);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      path
+    ).toBeLessThanOrEqual(320);
+  }
+});

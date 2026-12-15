@@ -221,10 +221,10 @@ def can_finish_brute(numCourses: int, prerequisites: list[list[int]]) -> bool:
 <CodeCompare
   py={`# deque 双端队列，popleft 平均 O(1)
 from collections import deque
-queue = deque()
+queue = deque([0, 1])
 course = queue.popleft()`}
   ts={`// 数组 + head 下标模拟队列，取队首 O(1)
-const queue: number[] = [];
+const queue: number[] = [0, 1];
 let head = 0;
 const course = queue[head++];`}
 />
